@@ -8,6 +8,7 @@ Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua main
 - [perpetua.md](perpetua.md) — Linux Perpetua kernel: layout, build, boot chains, add-device rules
 - [plan.md](plan.md) — draft porting plan
 - [links.md](links.md) — all collected links, by category
+- [my-phone.md](my-phone.md) — this specific phone: build, lock state, partitions
 - [host.md](host.md) — build machine specs and disk layout
 
 ## Open questions
