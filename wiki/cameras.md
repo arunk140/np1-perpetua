@@ -4,8 +4,8 @@ Since `boot-cam1.img` (sha256 20357575…), kernel patch 0011.
 
 | Camera | Sensor | Bus | CSI | MCLK | Reset | Driver | State |
 |---|---|---|---|---|---|---|---|
-| Front | Sony IMX471 @ 0x1a | cci0 master 0 (i2c-16) | CSIPHY 0, D-PHY 4 lanes | MCLK0, GPIO 64, 19.2 MHz | GPIO 20 | `imx471` | **works**, raw frames 1928×1088 |
-| Ultra-wide | Samsung S5KJN1 @ 0x2d | cci1 master 0 (i2c-18) | CSIPHY 2, D-PHY 4 lanes | MCLK2, GPIO 66, 24 MHz (stock 19.2; driver needs 24) | GPIO 77 | `s5kjn1` | probes, streams 4080×3072; first frame was black (phone face-up?) |
+| Front | Sony IMX471 @ 0x1a | cci0 master 0 (i2c-16) | CSIPHY 0, D-PHY 4 lanes | MCLK0, GPIO 64, 19.2 MHz | GPIO 20 | `imx471` | **works**, 1928×1088 raw frames and in the camera app |
+| Ultra-wide | Samsung S5KJN1 @ 0x2d | cci1 master 0 (i2c-18) | CSIPHY 2, D-PHY 4 lanes | MCLK2, GPIO 66, 24 MHz (stock 19.2; driver needs 24) | GPIO 77 | `s5kjn1` | **works**, 4080×3072 (confirmed in the Denial camera app) |
 | Main | Sony IMX766 @ 0x10 | cci1 master 1 | CSIPHY 3, **C-PHY** | MCLK3, GPIO 67 | GPIO 78 | none | not started |
 
 Supplies are the fixed regulators upstream already had (front: vana GPIO 43, vdig GPIO 35;
