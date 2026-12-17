@@ -60,4 +60,9 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
   (`_StatusGeometry.collapsedHorizontalInset` in `plugins/denial_desktop/.../shade/status_bar.dart`), used for both ends and by the
   slide into the shade. Fix: a separate start inset that ends past 142 px, in portrait only. Needs a patched Denial shell
   (`libapp.so`) build.
+- Restart, same day: `droidloom-lan.service` starts by itself. Wi-Fi got its interface 31 s after the kernel started (17 s the boot before).
+- **Crash logs**: `systemd-pstore.service` is enabled now, but after a plain restart the kernel said `ramoops: found existing invalid
+  buffer` and kept nothing: the memory comes back with flipped bits (an earlier log was readable but garbled). The node also has no
+  `record-size`, so there is no place for a panic dump, and `ecc: 0`. For the next kernel (patch 0017): add `record-size` and `ecc-size`.
+  Until then, stream the kernel log to the PC over USB when provoking the recording crash.
 

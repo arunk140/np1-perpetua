@@ -380,4 +380,7 @@ Checked 2026-12-17: `test-pin-switch.py` on the PC (the switch, undo, and eight 
 - **Step 5: the owner enrolled a finger in Denial's Settings and unlocks the phone with it (2026-12-17).** 20 touches in 19 s, first try.
   After it: match (373 ms touch to result), two touches rejected (1008; 468 and 473 ms), match (391 ms). Denial lit the sensor and
   dimmed the rest on each touch logged (`dim_alpha=141`). Worker never restarted, no failed units.
-- Not yet: a restart, unlocking with the screen off, dimming judged by eye, the old test print and `/var/lib/goodix-test` removed.
+- **Restarted 2026-12-17: the worker starts by itself** (session ready 2.9 s after its start), the PIN is `confirmed` through the TEE, no
+  failed units. The calibration step was skipped, since its copy already exists, so the order fix of package release 2 is still
+  unproven; it matters only on a first install.
+- Not yet: unlocking with the screen off, dimming judged by eye, the old test print and `/var/lib/goodix-test` removed.
