@@ -1,5 +1,9 @@
-/linux-perpetua/
 /build-*/
-/modules-*/
-/stock/
 *.img
+/linux-perpetua/
+/modules-*/
+out
+phonewave
+/stock/
+.tools
+vault

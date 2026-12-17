@@ -6,6 +6,7 @@ Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua main
 - [device.md](device.md) — Nothing Phone (1) hardware, codename, mainline status
 - [denial.md](denial.md) — Denial project: what it is, repos, install/porting docs
 - [perpetua.md](perpetua.md) — Linux Perpetua kernel: layout, build, boot chains, add-device rules
+- [build.md](build.md) — how the kernel, rescue ramdisk and boot image are built
 - [plan.md](plan.md) — draft porting plan
 - [links.md](links.md) — all collected links, by category
 - [my-phone.md](my-phone.md) — this specific phone: build, lock state, partitions
