@@ -183,7 +183,7 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 
 ### Still to do
 1. Light under the finger: driver done and tested (patch 0016); position known; `dim_layer` values are missing.
-2. The capture/enroll loop with a real finger (enrollImage 48 B, authImage 156 B), then template save and load.
+2. ~~The capture/enroll loop with a real finger, then template save and load.~~ Done, see "First enrollment".
 3. A spacewar worker for phonewave's helper (stock envelope + QSEECom key step), `sensor.conf`, `fingerprint.json`.
 4. Moving the lock screen to the TEE PIN (`gatekeeper=qseecom`, `secure-storage=qseecom` in the tail's `phone.conf`).
 
@@ -264,8 +264,19 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
   `finger_0_0.so` (409418 B), `finger_extra_info_0_0.so`, their `_bak` copies, `auth_token_0.so`.
 - After unloading and reloading the app the print is listed and the enrolled finger matches: 2 of 2, status 0,
   authImage about 70 ms.
-- **Open**: two touches meant for a different finger matched as well. Without a finger it never matches (3 of 3: 1011).
-  So either the same finger was used or the app accepts a wrong one. **Not to be used for unlocking until settled**;
-  `fp-enroll-test.py --compare-only` tests it.
-- Success reply of authImage (stock `notifyAuthSuccess`): finger id at +0x2c, 69-byte token at +0x3c.
+- In that run two touches meant for a different finger matched as well, about 1 s after the enrolled one. The
+  comparison-only run below did not repeat it, so most likely the enrolled finger was used again.
 
+### Comparison (2026-12-17, `fp-enroll-test.py --compare-only`)
+
+| Touch | authImage |
+|---|---|
+| Not enrolled, 3 of 3 | **1008 NOT_MATCH** |
+| Enrolled, 2 of 2 | **0, match** |
+| No finger, 3 of 3 (earlier) | 1011 |
+
+- That is a functional check with a handful of touches, not a measurement of the false-accept rate.
+- Stock `onAuthDownEvt` goes by the status alone. The script first also looked for the finger id at +0x2c and so showed the
+  two matches as "no match" with a red dot; the 8 bytes there are probably group (0) and id, which puts the id at +0x30
+  (to be confirmed on the next touch). The token is at +0x3c (69 bytes).
+- 1004 from the very first finger touches is explained: with no print enrolled the app answers 1004, with one 1008 or 0.

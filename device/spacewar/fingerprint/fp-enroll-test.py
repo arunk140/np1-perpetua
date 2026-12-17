@@ -116,8 +116,10 @@ def compare(ui, probe, order):
         if got is None:
             break
         status, data = got
-        # notifyAuthSuccess: finger id at +0x2c, then the token
-        matched = not status and u(data, 0x2c, 4) != 0
+        # As in stock onAuthDownEvt, the status alone decides (1008: no match).
+        matched = status == 0
+        if matched:
+            log("  reply names a finger at +0x30:", u(data, 0x30, 4) != 0)
         results.append((who, status, matched))
         log(f"{who}: status {status}, matched {matched}")
         ui.send(f"mark {1 if matched else 2}")
