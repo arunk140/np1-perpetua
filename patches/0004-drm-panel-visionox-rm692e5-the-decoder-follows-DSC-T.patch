@@ -1,0 +1,34 @@
+From 8c0038f22404b1a610dc0e97bc9a02373b808c8f Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 11:58:56 +0530
+Subject: [PATCH 4/4] drm/panel: visionox-rm692e5: the decoder follows DSC
+ Table E-5
+
+At 10 bpc and 8 bpp the DSI host programs range_max_qp[0] = 8 unless the
+panel says its decoder follows VESA DSC 1.1 Table E-5. The Nothing Phone
+(1)'s RM692E5 does: with 8 the right part of every 540-pixel slice
+decodes as horizontal streaks on any content. With Table E-5 the picture
+is clean.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/gpu/drm/panel/panel-visionox-rm692e5.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-visionox-rm692e5.c b/drivers/gpu/drm/panel/panel-visionox-rm692e5.c
+index 9567a6125..d4132878d 100644
+--- a/drivers/gpu/drm/panel/panel-visionox-rm692e5.c
++++ b/drivers/gpu/drm/panel/panel-visionox-rm692e5.c
+@@ -382,7 +382,8 @@ static int visionox_rm692e5_probe(struct mipi_dsi_device *dsi)
+ 
+ 	dsi->lanes = 4;
+ 	dsi->format = MIPI_DSI_FMT_RGB888;
+-	dsi->mode_flags = MIPI_DSI_CLOCK_NON_CONTINUOUS;
++	/* The panel decoder follows VESA DSC 1.1 Table E-5. */
++	dsi->mode_flags = MIPI_DSI_CLOCK_NON_CONTINUOUS | MIPI_DSI_MODE_DSC_TABLE_E5;
+ 
+ 	ctx->panel.prepare_prev_first = true;
+ 
+-- 
+2.56.1
+

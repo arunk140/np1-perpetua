@@ -1,7 +1,7 @@
 From 4ce713a83d4ec7e54d07d0197d0dd7be4a96243a Mon Sep 17 00:00:00 2001
 From: Arun Khanchandani <arunk140@gmail.com>
 Date: Thu, 17 Dec 2026 11:44:24 +0530
-Subject: [PATCH 2/3] arm64: dts: qcom: sm7325-nothing-spacewar: default the
+Subject: [PATCH 2/4] arm64: dts: qcom: sm7325-nothing-spacewar: default the
  USB port to peripheral
 
 Rescue needs the USB gadget before the ADSP's pmic_glink reports a role.

@@ -1,7 +1,7 @@
 From b245b33b9163c713d369de7da8ffef5bef9a381c Mon Sep 17 00:00:00 2001
 From: Arun Khanchandani <arunk140@gmail.com>
 Date: Thu, 17 Dec 2026 11:48:02 +0530
-Subject: [PATCH 3/3] arm64: configs: sm7325: build in the DSI reference
+Subject: [PATCH 3/4] arm64: configs: sm7325: build in the DSI reference
  regulator
 
 msm_dsi defers forever without refgen, so the panel never lights.

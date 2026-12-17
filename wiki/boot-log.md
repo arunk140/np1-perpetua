@@ -32,3 +32,11 @@ All 87 partitions except `userdata` and `super` were copied with `cat /dev/sdXN`
 ### Quirks
 - The rescue fastboot's `reboot-bootloader` (RESTART2 "bootloader") **booted Android** instead. Mainline is probably missing a reboot-mode (PON) mapping for this ABL. For now, use `adb reboot bootloader` from Android, or hold power + volume down.
 - The rescue's dropbear makes a new host key on every boot. Use `ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@10.77.71.2`.
+
+## Boots 3–5, 2026-12-17: fixing the display stripes
+**Symptom:** the image was striped. The right ~35% of each 540-pixel DSC slice (two slices per line) showed horizontal streaks, on black and on white alike. Frames *were* reaching the panel: writing white to fb0 updated it.
+
+- Forcing 60 Hz (`video=DSI-1:1080x2400@60`) made no difference, so it wasn't the refresh rate or the clock.
+- Cause: Perpetua commit `05ba9e9d21` (later reworked in `83300af516`) sets `range_max_qp[0] = 8` at 10 bpc / 8 bpp for every panel. That's the DSC model's pre-SCR value, which suits CSOT panels. The Nothing Phone (1)'s RM692E5 decoder follows **VESA DSC 1.1 Table E-5** (value 4). Perpetua has a per-panel opt-out: `MIPI_DSI_MODE_DSC_TABLE_E5`, which visionox-nt37705 also uses.
+- **Fix:** patch 0004 sets `MIPI_DSI_MODE_DSC_TABLE_E5` in `panel-visionox-rm692e5.c`. The picture is clean at **120 Hz**.
+- How to report the right DSC fault: the stripes are at the same x position in every slice, so the problem is in the rate control or the decoder, not the link.
