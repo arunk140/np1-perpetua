@@ -7,14 +7,16 @@
 3. A fresh app instance loads the saved print and compares new touches.
 The template stays in STORE, encrypted by the app. Prints no PIN, token, key,
 finger id or reply contents. --start-only ends after the enroll start (no
-touch, nothing saved).
+touch, nothing saved). --compare-only uses the saved print: three touches with
+fingers that are not enrolled, then two with the enrolled one. No PIN.
 """
 import os, re, subprocess, sys, time
 from fp_common import *
 
 START_ONLY = "--start-only" in sys.argv
-pin = sys.stdin.readline().strip()
-assert len(pin) == 6 and pin.isdigit(), "PIN expected on stdin"
+COMPARE_ONLY = "--compare-only" in sys.argv
+pin = "" if COMPARE_ONLY else sys.stdin.readline().strip()
+assert COMPARE_ONLY or len(pin) == 6 and pin.isdigit(), "PIN expected on stdin"
 FATAL = {1058, 1059, 1142, 1182}
 files = STORE + "files/"
 
@@ -105,14 +107,42 @@ def lifted(ui):
     time.sleep(0.15)
 
 
+def compare(ui, probe, order):
+    """One touch per entry; the orange ring asks for a finger not enrolled."""
+    results = []
+    for who in order:
+        ui.send(f"other {int(who.startswith('other'))}")
+        got = touch(ui, probe, 2, JUDGE)
+        if got is None:
+            break
+        status, data = got
+        # notifyAuthSuccess: finger id at +0x2c, then the token
+        matched = not status and u(data, 0x2c, 4) != 0
+        results.append((who, status, matched))
+        log(f"{who}: status {status}, matched {matched}")
+        ui.send(f"mark {1 if matched else 2}")
+        lifted(ui)
+        time.sleep(0.6)
+        ui.send("mark 0")
+    ask(probe, "1002:8:28")
+    print("\nresult")
+    for who, status, matched in results:
+        print(f"  {who:13} {'MATCH' if matched else 'no match'} ({status})")
+
+
 ui = probe = None
-done = False
 try:
     if not START_ONLY:
         wl = {"XDG_RUNTIME_DIR": f"/run/user/{user.pw_uid}", "WAYLAND_DISPLAY": "wayland-1",
               "HOME": user.pw_dir, "PATH": "/usr/bin"}
         ui = Child([B + "fpspot/fp-spot"], env=wl, user=user.pw_uid, group=user.pw_gid, extra_groups=[])
         ui.until(lambda l: l.startswith("ready"), 10)
+    if COMPARE_ONLY:
+        probe = start(False)
+        need(ask(probe, "1000:10:284:k"), "key step")
+        need(ask(probe, INIT), "sensor start-up")
+        compare(ui, probe, ("other finger",) * 3 + ("same finger",) * 2)
+        sys.exit()
     r = sh("systemctl", "start", "qseecom-secure-storage.service")
     if r.returncode:
         raise RuntimeError("PIN storage did not start: " + r.stderr.strip())
@@ -180,24 +210,7 @@ try:
     log("saved print is listed:", ident in blob)
     ui.send("mark 0")
     ui.send("bar 0")
-    results = []
-    for who in ("same finger", "same finger", "other finger", "other finger"):
-        ui.send(f"other {int(who.startswith('other'))}")
-        got = touch(ui, probe, 2, JUDGE)
-        if got is None:
-            break
-        status, data = got
-        matched = not status and ident in bytes(data.get(k, 0) for k in range(156))
-        results.append((who, status, matched))
-        log(f"{who}: status {status}, matched {matched}")
-        ui.send(f"mark {1 if matched else 2}")
-        lifted(ui)
-        ui.send("mark 0")
-    ask(probe, "1002:8:28")
-    print("\nresult")
-    for who, status, matched in results:
-        print(f"  {who:13} {'MATCH' if matched else 'no match'} ({status})")
-    done = True
+    compare(ui, probe, ("same finger",) * 2 + ("other finger",) * 2)
 except RuntimeError as e:
     print("STOPPED:", e)
 finally:

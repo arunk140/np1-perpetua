@@ -258,3 +258,14 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
 - enrollImage 1001:1:48 reply, from the stock loop: +0x20 finger id, +0x28 u16 touches left.
 - The calibration originals in `persist/goodix` are intact (all 10 files equal the backup).
 
+## First enrollment (2026-12-17)
+
+- 20 touches, all accepted (19 left after the first), enrollImage about 100 ms each, 23 s in total. Saved with status 0:
+  `finger_0_0.so` (409418 B), `finger_extra_info_0_0.so`, their `_bak` copies, `auth_token_0.so`.
+- After unloading and reloading the app the print is listed and the enrolled finger matches: 2 of 2, status 0,
+  authImage about 70 ms.
+- **Open**: two touches meant for a different finger matched as well. Without a finger it never matches (3 of 3: 1011).
+  So either the same finger was used or the app accepts a wrong one. **Not to be used for unlocking until settled**;
+  `fp-enroll-test.py --compare-only` tests it.
+- Success reply of authImage (stock `notifyAuthSuccess`): finger id at +0x2c, 69-byte token at +0x3c.
+
