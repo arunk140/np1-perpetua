@@ -22,3 +22,10 @@ Boot chain: `boot_a/b`, `vendor_boot_a/b`, `dtbo_a/b`, `vbmeta_a/b`. `userdata` 
 ## Notes
 - The fastboot USB ID shows as `18d1:d00d`.
 - `fastboot getvar` once hung with no timeout. Wrap fastboot calls in `timeout`.
+
+## Stock images
+From the Spacewar Archive release `Spacewar_V3.2-250926-1631`. The `image-boot` and `image-firmware` archives are downloaded, and all 22 images pass the archive's SHA-256 checks. They're stored locally in `stock/V3.2-250926-1631/img/` (git ignores them).
+- `boot.img`: header **v3**, kernel 43 MB plus a 9 MB generic ramdisk, empty cmdline.
+- `vendor_boot.img`: header **v3**, 1.7 MB vendor ramdisk, 9.8 MB of DTBs. Its cmdline starts `androidboot.hardware=qcom ...`.
+- The DTBs in vendor_boot are generic QTI trees. For SM7325 (msm-id 0x1db) the bootloader picks "Qualcomm Technologies, Inc. Yupik SoC", compatible `qcom,yupik`, then applies the Nothing overlay from `dtbo`.
+- `fastboot fetch` does **not** work: fastbootd reports no max-fetch-size.

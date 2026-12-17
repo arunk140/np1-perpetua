@@ -13,6 +13,7 @@
 
 ## Nothing Phone (1)
 - Stock kernel source (msm-5.4, branch `sm7325/s`): https://github.com/NothingOSS/android_kernel_msm-5.4_nothing_sm7325. A reference only; Perpetua never uses it as a base.
+- **Spacewar Archive** (stock OTA images per build, split per partition): https://github.com/spike0en/Spacewar_Archive. Index: https://nothingarchive.tech/docs/firmware (mirror: https://spike0en.github.io/nothing_archive/docs/firmware)
 - Stock fastboot ROM 3.0 (for backups and restore): https://sourceforge.net/projects/nothingphone-1-rom/files/FastbootROM/
 - Unlock guide (XDA): https://xdaforums.com/t/nothing-phone-1-unlock-root-guide-howto.4470155
 - Ubuntu Touch device page (Halium 11, 5.4 kernel): https://devices.ubuntu-touch.io/device/spacewar/

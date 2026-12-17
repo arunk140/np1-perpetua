@@ -35,3 +35,11 @@ make ARCH=arm64 LLVM=1 O=../build-<codename> Image modules
 name='Nothing Phone (2)'  vendor=qcom  soc=sm8475  boot=android-gki
 ```
 Its kernel.config: built-in DTB name, overlayfs, SPI touch, speaker amps (m), haptics (m), panel built in (`=y`), big console font for bring-up.
+
+## Our spacewar work
+Branch `spacewar` in `linux-perpetua/`, exported as patches to [`patches/`](../patches):
+- `devices/spacewar/{device,kernel.config}`: vendor=qcom, soc=sm7325, boot=android-gki. The panel driver is visionox rm692e5, built in.
+- `arch/arm64/configs/sm7325.config`: SC7280-family clocks, pinctrl, UFS, USB PHY and watchdog, built in.
+- DTS: `/chosen` gets bootargs plus `fdt-handoff { stock-compatible = "qcom,yupik"; keep-initrd; keep-bootargs = "androidboot.slot_suffix="; }`.
+- **Touchscreen is missing from mainline DTS.** It's a FocalTech FT3680 on spi13, and the DTS has only a comment. Not needed for the first boot.
+- The firmware paths the DTS expects are `qcom/sm7325/nothing/spacewar/{a660_zap,ipa_fws,adsp,cdsp,modem,wpss,vpu20_1v}.mbn`.
