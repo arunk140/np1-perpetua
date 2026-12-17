@@ -28,17 +28,38 @@
 - Earpiece-only routing for calls, USB-C audio, and DisplayPort audio.
 - Real speaker protection, which would need the sense data plus an algorithm.
 
-## Microphones (in progress)
+## Microphones
 
-Image `boot-mic1.img` (sha256 54876fe1…) adds the WCD9385 (reset GPIO 83; L18B rxtx/io, L17B buck,
-BOB mic bias at 2.75/2.70/2.75/2.75 V), the LPASS RX/TX/VA macros on `q6afecc` clocks, SoundWire
-swr0 (RX, codec@0,4) and swr1 (TX, codec@0,3), and a "WCD Capture" link on `TX_CODEC_DMA_TX_3`
-feeding MultiMedia2 (`hw:0,1`).
+Working since `boot-mic3.img` (sha256 c03d15f2…), kernel patches 0008 and 0009.
 
-State: both WCD SoundWire slaves enumerate and bind; the capture DAPM path powers up (ADC1, MIC
-BIAS1, TX SWR_ADC0, DEC0) and the TX macro decimator runs at 48 kHz, but every sample is exactly
-zero on all of AMIC1–5. The RX SoundWire bus logs `clock stop deprepare wait failed:-110` every few
-seconds. Still being debugged.
+- **0009 (DT):** WCD9385 (reset GPIO 83; L18B rxtx/io, L17B buck, BOB mic bias at stock's
+  2.75/2.70/2.75/2.75 V; no us-euro switch, because qcard's GPIO 81 is our touch interrupt), the
+  LPASS RX/TX/VA macros on `q6afecc` clocks (the RX macro on the TX core clocks, as
+  `qcs6490-audioreach.dtsi`), SoundWire swr0 (RX, codec@0,4) and swr1 (TX, codec@0,3), and a
+  "WCD Capture" link on `TX_CODEC_DMA_TX_3` into MultiMedia2 (`hw:0,1`).
+- **0008 (driver):** [sc7280-mainline PR #50](https://github.com/sc7280-mainline/linux/pull/50),
+  unmerged. Since 7.3, `lpass-tx-macro` drops its macro/dcodec votes on runtime suspend; the DSP
+  then powers down the codec core and capture returns only zeros. The patch holds the votes while
+  bound. Without it every sample was exactly 0 even though every DAPM widget was on.
+
+Which mic is which (tone on one speaker, level at each input):
+
+| Input | bottom speaker | top speaker | mic |
+|---|---|---|---|
+| AMIC1 (ADC1) | −31 dB | −45 dB | bottom (stock's handset mic) |
+| AMIC3 (ADC2, INP3) | −38 dB | −25 dB | top |
+| AMIC2 | silent | silent | headset input, no jack |
+| AMIC4/5 (ADC3/4) | no tone | no tone | **broken**: TX master port 2 (data lane 1) |
+
+UCM: `Mic1` (bottom, default) and `Mic2` (top) in `HiFi.conf`, both on DEC0. PipeWire shows
+"Built-in Audio Bottom microphone" with the top mic as a second port.
+
+Still open:
+- ADC3/ADC4 deliver no signal. Stock pairs AMIC5 with AMIC1 for the handset.
+- The RX SoundWire bus logs `clock stop deprepare wait failed:-110` every few seconds (harmless so far).
+- Headset detection (MBHC) runs on a phone without a jack; its interrupt fires once at boot and the TX slave stays in Alert.
+- [PR #37](https://github.com/sc7280-mainline/linux/pull/37) (q6afe channel mask) is needed only to record on decimators other than DEC0, as stock does with DEC1/DEC2.
+- [alsa-ucm-conf PR #11](https://github.com/sc7280-mainline/alsa-ucm-conf/pull/11) has another spacewar mic UCM to compare.
 
 **Do not read every `/sys/kernel/debug/regmap/*/registers`.** Unclocked MMIO regmaps raise a
 synchronous external abort and the phone locks up and reboots (2026-12-17, saved by pstore in
