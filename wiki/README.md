@@ -7,6 +7,7 @@ Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua main
 - [denial.md](denial.md) — Denial project: what it is, repos, install/porting docs
 - [perpetua.md](perpetua.md) — Linux Perpetua kernel: layout, build, boot chains, add-device rules
 - [build.md](build.md) — how the kernel, rescue ramdisk and boot image are built
+- [boot-log.md](boot-log.md) — what each test boot showed
 - [plan.md](plan.md) — draft porting plan
 - [links.md](links.md) — all collected links, by category
 - [my-phone.md](my-phone.md) — this specific phone: build, lock state, partitions
@@ -14,7 +15,7 @@ Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua main
 
 ## Open questions
 - [x] Is there a mainline device tree for spacewar? **Yes**: it's in Perpetua v7.3 and pmOS runs it daily
-- [ ] Stock boot image header version / vendor_boot layout (needs the phone)
+- [x] Stock boot image header: v3 boot plus v3 vendor_boot
 - [ ] Contents of the Nura wiki page (blocked by a bot check)
 - [ ] What does the Denial install/porting guide require from a device?
 - [ ] Can the Nothing Phone (2) port be used as a reference?
