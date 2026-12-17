@@ -18,8 +18,8 @@ Started 2026-12-17.
   `goodix-probe --version|--identify|--load goodixfp64.elf`.
 - `services/fingerprint/g3s` (ivan, G3S optical but on Trustonic): packet set for the same chip family.
 - fprintd + `fingerprint-phonewave` + `libfprint-phonewave` are already installed on the image.
-- Optical sensors need `/dev/fp_illumination` in the panel driver (bright spot while a finger is down); our
-  `panel-raydium-rm692e5.c` has none yet.
+- Optical sensors need `/dev/fp_illumination` in the panel driver (bright spot while a finger is down); ours is
+  in patch 0016 (see "Light under the finger").
 
 ## Steps
 
@@ -51,7 +51,7 @@ Started 2026-12-17.
   worker combining it with the g3s packet set), and check each g3s packet size against libgf_hal.
 - Sensor init (472 B screen/SDC), algorithm init (484 B), capture, enroll/verify; factory calibration
   from `persist` (read-only).
-- `/dev/fp_illumination` in `panel-raydium-rm692e5.c` (local high brightness under the finger).
+- `/dev/fp_illumination` in `panel-visionox-rm692e5.c` (light under the finger).
 
 ## Stock command sizes (libgf_hal `HalBase::invokeCommand` callers)
 
@@ -182,7 +182,25 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 - The probe still exits 1: unloading the app through qcomtee answers service 2. A later run loads it again without trouble.
 
 ### Still to do
-1. Light under the finger: `/dev/fp_illumination` in `panel-raydium-rm692e5.c`.
+1. Light under the finger: built (patch 0016, `boot-fp4.img`), not flashed or tested yet.
 2. The capture/enroll loop with a real finger (enrollImage 48 B, authImage 156 B), then template save and load.
 3. A spacewar worker for phonewave's helper (stock envelope + QSEECom key step), `sensor.conf`, `fingerprint.json`.
 4. Moving the lock screen to the TEE PIN (`gatekeeper=qseecom`, `secure-storage=qseecom` in the tail's `phone.conf`).
+
+## Light under the finger (patch 0016, 2026-12-17)
+
+Our panel's driver is `panel-visionox-rm692e5.c` (node `nothing,rm692e5-spacewar`, fallback `visionox,rm692e5`).
+Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5's.
+
+- Stock has **no local lighting commands** for this panel. `msm_drm.ko`
+  (`_sde_connector_update_finger_hbm_status` -> `sde_backlight_device_update_status`) replaces the backlight level
+  with `qcom,mdss-dsi-bl-hbm-level` = **0xffe** (DCS 0x51, high byte first) for the whole panel while the
+  fingerprint flag is set, then writes the normal level back. The seven overlays that carry that level agree.
+- So the driver does the same: SET 1 writes 0x0ffe, SET 0 / close / blank / 3000 ms timeout restores the requested
+  level. Backlight changes made while lit are applied afterwards. Device name `nothing,rm692e5-spacewar`.
+- Since the whole screen brightens, `fingerprint.json` needs a `dim_layer` table (as on ivan) so Denial darkens
+  everything around the spot. Its values have to be made for this panel; ivan's are for a 0-2047 range, ours is 0-4095.
+- Still unknown: the sensor's position on the panel (x, y, width, height).
+- Image: `vault/spacewar/boot-history/boot-fp4.img`, sha256 `473e29db1f32...`. Kernel config same as fp3.
+  Rollback: `boot-fp3.img` (`9afac7584f1a...`).
+- Test once flashed: `device/spacewar/fingerprint/fp-light-test.py` (root, screen on).

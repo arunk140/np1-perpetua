@@ -1,0 +1,449 @@
+From 61bcc6335613a9558ccd3dcbfa86f9a13d2b354c Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 14:49:22 +0530
+Subject: [PATCH] drm/panel: visionox-rm692e5: fingerprint illumination for
+ Nothing Phone (1)
+
+The optical sensor under this panel needs light while a finger is down.
+Stock's display driver writes the panel's fingerprint level (DBV 0xffe,
+qcom,mdss-dsi-bl-hbm-level) for the whole panel; there are no local
+commands. Provide that as /dev/fp_illumination, modelled on ams643ag01, for
+nothing,rm692e5-spacewar only. Backlight writes wait while the sensor is lit.
+
+Also keep MIPI_DSI_MODE_LPM consistent when a brightness transfer fails.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ Documentation/ABI/testing/dev-fp-illumination |   5 +
+ .../gpu/drm/panel/panel-visionox-rm692e5-fp.h | 241 ++++++++++++++++++
+ .../gpu/drm/panel/panel-visionox-rm692e5.c    |  81 +++++-
+ 3 files changed, 313 insertions(+), 14 deletions(-)
+ create mode 100644 drivers/gpu/drm/panel/panel-visionox-rm692e5-fp.h
+
+diff --git a/Documentation/ABI/testing/dev-fp-illumination b/Documentation/ABI/testing/dev-fp-illumination
+index 3f359d5e8..5b9f28f13 100644
+--- a/Documentation/ABI/testing/dev-fp-illumination
++++ b/Documentation/ABI/testing/dev-fp-illumination
+@@ -47,3 +47,8 @@ Description:
+                 samsung,ams643ag01: the factory fingerprint HBM command
+                 set (WRCTRLD 0xe0 and DBV 0x0fff) with normal-mode and
+                 backlight restoration on disable, 3000 ms.
++
++                nothing,rm692e5-spacewar: the factory fingerprint level
++                (DBV 0x0ffe) for the whole panel, as stock does: this panel
++                has no local commands, so the compositor dims around the
++                sensor. The backlight level is restored on disable, 3000 ms.
+diff --git a/drivers/gpu/drm/panel/panel-visionox-rm692e5-fp.h b/drivers/gpu/drm/panel/panel-visionox-rm692e5-fp.h
+new file mode 100644
+index 000000000..be4fe7ff6
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-visionox-rm692e5-fp.h
+@@ -0,0 +1,241 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * /dev/fp_illumination for the Nothing Phone (1)'s RM692E5. Like the stock
++ * display driver, it raises the whole panel to the factory fingerprint level
++ * (qcom,mdss-dsi-bl-hbm-level = 0xffe) while the compositor presents the
++ * optical sensor's spot and dims the rest. The requested backlight level comes
++ * back on disable, close, blank, or timeout.
++ */
++
++#define VISIONOX_RM692E5_FP_TIMEOUT_MS	3000
++#define VISIONOX_RM692E5_FP_BRIGHTNESS	0x0ffe
++
++struct visionox_rm692e5_fp {
++	struct kref refs;
++	/* Serialises illumination state and brightness DSI transfers. */
++	struct mutex lock;
++	struct miscdevice misc;
++	struct delayed_work timeout;
++	struct visionox_rm692e5 *ctx;
++	bool opened;
++	bool panel_on;
++	bool active;
++	bool registered;
++};
++
++static int visionox_rm692e5_fp_off_locked(struct visionox_rm692e5_fp *fp)
++{
++	struct visionox_rm692e5 *ctx = fp->ctx;
++	int ret;
++
++	cancel_delayed_work(&fp->timeout);
++	if (!ctx || !fp->panel_on) {
++		fp->active = false;
++		return 0;
++	}
++	if (!fp->active)
++		return 0;
++
++	ret = visionox_rm692e5_set_brightness(ctx->dsi,
++					      backlight_get_brightness(ctx->panel.backlight));
++	if (ret < 0) {
++		/* Retain active state and retry if restoration is unconfirmed. */
++		mod_delayed_work(system_dfl_wq, &fp->timeout,
++				 msecs_to_jiffies(1000));
++		return ret;
++	}
++	fp->active = false;
++
++	return 0;
++}
++
++static int visionox_rm692e5_fp_on_locked(struct visionox_rm692e5_fp *fp)
++{
++	struct visionox_rm692e5 *ctx = fp->ctx;
++	int ret;
++
++	if (!fp->panel_on || !backlight_get_brightness(ctx->panel.backlight))
++		return -EHOSTDOWN;
++	if (fp->active)
++		return 0; /* Repeated enable cannot extend the deadline. */
++
++	fp->active = true;
++	ret = visionox_rm692e5_set_brightness(ctx->dsi,
++					      VISIONOX_RM692E5_FP_BRIGHTNESS);
++	if (ret < 0) {
++		visionox_rm692e5_fp_off_locked(fp);
++		return ret;
++	}
++
++	mod_delayed_work(system_dfl_wq, &fp->timeout,
++			 msecs_to_jiffies(VISIONOX_RM692E5_FP_TIMEOUT_MS));
++	return 0;
++}
++
++static void visionox_rm692e5_fp_timeout(struct work_struct *work)
++{
++	struct visionox_rm692e5_fp *fp = container_of(to_delayed_work(work),
++						      struct visionox_rm692e5_fp, timeout);
++
++	mutex_lock(&fp->lock);
++	if (visionox_rm692e5_fp_off_locked(fp) && fp->ctx)
++		dev_err(&fp->ctx->dsi->dev,
++			"failed to restore fingerprint illumination\n");
++	mutex_unlock(&fp->lock);
++}
++
++/* Panel: on once enabled, off before the panel blanks. */
++static void visionox_rm692e5_fp_panel(struct visionox_rm692e5_fp *fp, bool on)
++{
++	mutex_lock(&fp->lock);
++	if (!on) {
++		visionox_rm692e5_fp_off_locked(fp);
++		cancel_delayed_work(&fp->timeout);
++		fp->active = false;
++	}
++	fp->panel_on = on;
++	mutex_unlock(&fp->lock);
++}
++
++static void visionox_rm692e5_fp_free(struct kref *refs)
++{
++	struct visionox_rm692e5_fp *fp = container_of(refs, struct visionox_rm692e5_fp,
++						      refs);
++
++	mutex_destroy(&fp->lock);
++	kfree(fp);
++}
++
++static int visionox_rm692e5_fp_open(struct inode *inode, struct file *file)
++{
++	struct visionox_rm692e5_fp *fp = container_of(file->private_data,
++						      struct visionox_rm692e5_fp, misc);
++	int ret = 0;
++
++	mutex_lock(&fp->lock);
++	if (!fp->ctx) {
++		ret = -ENODEV;
++	} else if (fp->opened || fp->active) {
++		ret = -EBUSY;
++	} else {
++		fp->opened = true;
++		kref_get(&fp->refs);
++		file->private_data = fp;
++	}
++	mutex_unlock(&fp->lock);
++
++	return ret ?: nonseekable_open(inode, file);
++}
++
++static int visionox_rm692e5_fp_release(struct inode *inode, struct file *file)
++{
++	struct visionox_rm692e5_fp *fp = file->private_data;
++
++	mutex_lock(&fp->lock);
++	visionox_rm692e5_fp_off_locked(fp);
++	fp->opened = false;
++	mutex_unlock(&fp->lock);
++	kref_put(&fp->refs, visionox_rm692e5_fp_free);
++
++	return 0;
++}
++
++static long visionox_rm692e5_fp_ioctl(struct file *file, unsigned int cmd,
++				      unsigned long arg)
++{
++	struct visionox_rm692e5_fp *fp = file->private_data;
++	struct fp_illumination_info info = {
++		.version = 1,
++		.panel_width = 1080,
++		.panel_height = 2400,
++		.max_duration_ms = VISIONOX_RM692E5_FP_TIMEOUT_MS,
++		.compatible = "nothing,rm692e5-spacewar",
++	};
++	u32 on;
++	int ret = 0;
++
++	mutex_lock(&fp->lock);
++	if (!fp->ctx) {
++		ret = -ENODEV;
++		goto out;
++	}
++
++	switch (cmd) {
++	case FP_ILLUMINATION_GET_INFO:
++		info.enabled = fp->active;
++		info.panel_on = fp->panel_on;
++		if (copy_to_user((void __user *)arg, &info, sizeof(info)))
++			ret = -EFAULT;
++		break;
++	case FP_ILLUMINATION_SET:
++		if (copy_from_user(&on, (void __user *)arg, sizeof(on)))
++			ret = -EFAULT;
++		else if (on > 1)
++			ret = -EINVAL;
++		else
++			ret = on ? visionox_rm692e5_fp_on_locked(fp) :
++				   visionox_rm692e5_fp_off_locked(fp);
++		break;
++	default:
++		ret = -ENOTTY;
++	}
++out:
++	mutex_unlock(&fp->lock);
++
++	return ret;
++}
++
++static const struct file_operations visionox_rm692e5_fp_fops = {
++	.owner = THIS_MODULE,
++	.open = visionox_rm692e5_fp_open,
++	.release = visionox_rm692e5_fp_release,
++	.unlocked_ioctl = visionox_rm692e5_fp_ioctl,
++	.compat_ioctl = compat_ptr_ioctl,
++};
++
++static void visionox_rm692e5_fp_destroy(void *data)
++{
++	struct visionox_rm692e5_fp *fp = data;
++
++	mutex_lock(&fp->lock);
++	visionox_rm692e5_fp_off_locked(fp);
++	fp->ctx = NULL;
++	mutex_unlock(&fp->lock);
++	if (fp->registered)
++		misc_deregister(&fp->misc);
++	cancel_delayed_work_sync(&fp->timeout);
++	kref_put(&fp->refs, visionox_rm692e5_fp_free);
++}
++
++static int visionox_rm692e5_fp_init(struct visionox_rm692e5 *ctx)
++{
++	struct visionox_rm692e5_fp *fp;
++	int ret;
++
++	fp = kzalloc_obj(*fp);
++	if (!fp)
++		return -ENOMEM;
++
++	kref_init(&fp->refs);
++	mutex_init(&fp->lock);
++	INIT_DELAYED_WORK(&fp->timeout, visionox_rm692e5_fp_timeout);
++	fp->ctx = ctx;
++	fp->misc = (struct miscdevice) {
++		.minor = MISC_DYNAMIC_MINOR,
++		.name = "fp_illumination",
++		.fops = &visionox_rm692e5_fp_fops,
++		.parent = &ctx->dsi->dev,
++		.mode = 0600,
++	};
++
++	ret = misc_register(&fp->misc);
++	if (ret) {
++		kref_put(&fp->refs, visionox_rm692e5_fp_free);
++		return ret;
++	}
++	fp->registered = true;
++	ctx->fp = fp;
++
++	return devm_add_action_or_reset(&ctx->dsi->dev, visionox_rm692e5_fp_destroy,
++					fp);
++}
+diff --git a/drivers/gpu/drm/panel/panel-visionox-rm692e5.c b/drivers/gpu/drm/panel/panel-visionox-rm692e5.c
+index d4132878d..d503e21ed 100644
+--- a/drivers/gpu/drm/panel/panel-visionox-rm692e5.c
++++ b/drivers/gpu/drm/panel/panel-visionox-rm692e5.c
+@@ -8,9 +8,18 @@
+ 
+ #include <linux/backlight.h>
+ #include <linux/delay.h>
++#include <linux/fp_illumination.h>
++#include <linux/fs.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/kref.h>
++#include <linux/miscdevice.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
+ #include <linux/regulator/consumer.h>
++#include <linux/slab.h>
++#include <linux/uaccess.h>
++#include <linux/workqueue.h>
+ 
+ #include <video/mipi_display.h>
+ 
+@@ -21,12 +30,16 @@
+ #include <drm/drm_panel.h>
+ #include <drm/drm_probe_helper.h>
+ 
++struct visionox_rm692e5_fp;
++
+ struct visionox_rm692e5 {
+ 	struct drm_panel panel;
+ 	struct mipi_dsi_device *dsi;
+ 	struct drm_dsc_config dsc;
+ 	struct gpio_desc *reset_gpio;
+ 	struct regulator_bulk_data *supplies;
++	/* Only where an optical fingerprint sensor sits under the panel. */
++	struct visionox_rm692e5_fp *fp;
+ };
+ 
+ static const struct regulator_bulk_data visionox_rm692e5_supplies[] = {
+@@ -40,6 +53,20 @@ struct visionox_rm692e5 *to_visionox_rm692e5(struct drm_panel *panel)
+ 	return container_of(panel, struct visionox_rm692e5, panel);
+ }
+ 
++static int visionox_rm692e5_set_brightness(struct mipi_dsi_device *dsi,
++					   u16 brightness)
++{
++	int ret;
++
++	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++	ret = mipi_dsi_dcs_set_display_brightness_large(dsi, brightness);
++	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
++
++	return ret < 0 ? ret : 0;
++}
++
++#include "panel-visionox-rm692e5-fp.h"
++
+ static void visionox_rm692e5_reset(struct visionox_rm692e5 *ctx)
+ {
+ 	gpiod_set_value_cansleep(ctx->reset_gpio, 0);
+@@ -170,12 +197,25 @@ static int visionox_rm692e5_on(struct visionox_rm692e5 *ctx)
+ 	return dsi_ctx.accum_err;
+ }
+ 
++static int visionox_rm692e5_enable(struct drm_panel *panel)
++{
++	struct visionox_rm692e5 *ctx = to_visionox_rm692e5(panel);
++
++	if (ctx->fp)
++		visionox_rm692e5_fp_panel(ctx->fp, true);
++
++	return 0;
++}
++
+ static int visionox_rm692e5_disable(struct drm_panel *panel)
+ {
+ 	struct visionox_rm692e5 *ctx = to_visionox_rm692e5(panel);
+ 	struct mipi_dsi_device *dsi = ctx->dsi;
+ 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
+ 
++	if (ctx->fp)
++		visionox_rm692e5_fp_panel(ctx->fp, false);
++
+ 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+ 
+ 	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
+@@ -295,6 +335,7 @@ static int visionox_rm692e5_get_modes(struct drm_panel *panel,
+ 
+ static const struct drm_panel_funcs visionox_rm692e5_panel_funcs = {
+ 	.prepare = visionox_rm692e5_prepare,
++	.enable = visionox_rm692e5_enable,
+ 	.unprepare = visionox_rm692e5_unprepare,
+ 	.disable = visionox_rm692e5_disable,
+ 	.get_modes = visionox_rm692e5_get_modes,
+@@ -303,35 +344,39 @@ static const struct drm_panel_funcs visionox_rm692e5_panel_funcs = {
+ static int visionox_rm692e5_bl_update_status(struct backlight_device *bl)
+ {
+ 	struct mipi_dsi_device *dsi = bl_get_data(bl);
+-	u16 brightness = backlight_get_brightness(bl);
+-	int ret;
++	struct visionox_rm692e5 *ctx = mipi_dsi_get_drvdata(dsi);
++	int ret = 0;
+ 
+-	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++	if (!ctx->fp)
++		return visionox_rm692e5_set_brightness(dsi,
++						       backlight_get_brightness(bl));
+ 
+-	ret = mipi_dsi_dcs_set_display_brightness_large(dsi, brightness);
+-	if (ret < 0)
+-		return ret;
+-
+-	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
++	/* A level requested while the sensor is lit is applied afterwards. */
++	mutex_lock(&ctx->fp->lock);
++	if (!ctx->fp->active)
++		ret = visionox_rm692e5_set_brightness(dsi,
++						      backlight_get_brightness(bl));
++	mutex_unlock(&ctx->fp->lock);
+ 
+-	return 0;
++	return ret;
+ }
+ 
+ static int visionox_rm692e5_bl_get_brightness(struct backlight_device *bl)
+ {
+ 	struct mipi_dsi_device *dsi = bl_get_data(bl);
++	struct visionox_rm692e5 *ctx = mipi_dsi_get_drvdata(dsi);
+ 	u16 brightness;
+ 	int ret;
+ 
++	if (ctx->fp)
++		mutex_lock(&ctx->fp->lock);
+ 	dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+-
+ 	ret = mipi_dsi_dcs_get_display_brightness_large(dsi, &brightness);
+-	if (ret < 0)
+-		return ret;
+-
+ 	dsi->mode_flags |= MIPI_DSI_MODE_LPM;
++	if (ctx->fp)
++		mutex_unlock(&ctx->fp->lock);
+ 
+-	return brightness;
++	return ret < 0 ? ret : brightness;
+ }
+ 
+ static const struct backlight_ops visionox_rm692e5_bl_ops = {
+@@ -387,6 +432,14 @@ static int visionox_rm692e5_probe(struct mipi_dsi_device *dsi)
+ 
+ 	ctx->panel.prepare_prev_first = true;
+ 
++	/* Before the backlight: its writes take the illumination lock. */
++	if (of_device_is_compatible(dev->of_node, "nothing,rm692e5-spacewar")) {
++		ret = visionox_rm692e5_fp_init(ctx);
++		if (ret)
++			return dev_err_probe(dev, ret,
++					     "Failed to register fingerprint illumination\n");
++	}
++
+ 	ctx->panel.backlight = visionox_rm692e5_create_backlight(dsi);
+ 	if (IS_ERR(ctx->panel.backlight))
+ 		return dev_err_probe(dev, PTR_ERR(ctx->panel.backlight),
+-- 
+2.56.1
+
