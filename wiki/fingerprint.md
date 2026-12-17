@@ -311,7 +311,7 @@ Built and tested from `~/build` on the phone, **not installed**. `patches-phonew
 For these checks the storage service ran with `persist` mounted read-only, so nothing in secure storage changed.
 
 - **Not tested yet**: enrolling through the worker, the installed units, Denial's light request.
-- Settings for the boot image tail wait in `device/spacewar/fingerprint/tail-staged/` (no `dim_layer` yet).
+- Settings for the boot image tail wait in `device/spacewar/fingerprint/tail-staged/`.
 
 
 ### Touches through the worker (2026-12-17, `fp-worker-test.py`)
@@ -320,8 +320,17 @@ For these checks the storage service ran with `persist` mounted read-only, so no
 |---|---|---|
 | Not enrolled, 4 of 4 | 1008, no match | 365 to 407 ms |
 | Enrolled, first two | match | 329 and 342 ms |
-| Last one, 1008 | no match, 384 ms: the user confirmed it was a finger that is not enrolled |
+| Last one, not enrolled (confirmed by the user) | 1008, no match | 384 ms |
 
 - So all 7 answers were right: 5 of 5 other fingers refused, 2 of 2 enrolled touches matched. A functional check, not a
   false-accept or false-reject rate; `fp-worker-test.py --same` compares ten enrolled touches if that is ever needed.
 - The worker now logs the status of the update the app makes after a match (1000:12).
+
+## Dimming around the bright spot (2026-12-17)
+
+- The sensor light raises the whole panel to DBV 4094, so Denial draws a dark layer over the rest (`dim_layer`, pairs of
+  raw brightness and alpha). The stock kernel has no table; stock Android computes it from the panel's curve.
+- Curve: `screenBrightnessMap` in the stock `displayconfig/display_id_4630946480328692354.xml`, 2 nits at 0 to 672 nits at
+  0.99976 (4094). Its last point, 1018 nits at 1.0 (4095), is another mode and not used.
+- alpha = 255 * (1 - (nits(b) / 672)^(1/2.2)). 23 points; interpolating between them is at most 2.7 % off in brightness.
+- **Calculated, not yet seen on the panel**: how even the dimming looks has to be judged by eye once Denial uses it.
