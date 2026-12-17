@@ -374,5 +374,7 @@ Checked 2026-12-17: `test-pin-switch.py` on the PC (the switch, undo, and eight 
 - The worker did not start at boot: `phonewave-fingerprint-calibration` ran before udev had named `persist`, failed, and took
   the worker with it. Package release 2 orders it after the partition's device unit. Started by hand since: session ready in
   2.0 s, fprintd active. **Not yet proven across a restart.**
-- The hardware PIN socket is still off. Next: step 4, the PIN switch (needs the owner's OK).
-
+- Step 4 done the same day with the owner's OK: `pin-switch.py to-hardware` succeeded, `deniald --lock-pin check` answers `confirmed` through the TEE, status says
+  `fingerprint_authorization: true`, the undo timer is gone, the socket is enabled. The storage service starts for each PIN request and stops after
+  it, with the fingerprint worker running beside it. Undo: `/var/lib/spacewar-pin/pin-switch.py undo` as root.
+- Not yet: an unlock by hand on the lock screen, a restart, step 5 (enrolling in Settings).

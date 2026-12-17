@@ -50,8 +50,8 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
 - **Android reachable from Wi-Fi, for every app**: `device/spacewar/droidloom-lan/droidloom-lan up` sends new TCP/UDP and
   broadcasts from `wld0` to Android, except ports Linux listens on when it runs, SSH, DHCP, mDNS, and Android's debugging
   port 5555. Works: the PC lists "Nothing Phone 1" in KDE Connect, the owner's phone finds devices; 22 still reaches Linux and
-  5555 is closed. Running as a test: gone when Android or the phone restarts. `droidloom-lan.service` (not installed, not tested)
-  would make it permanent. It opens every port Android listens on to anyone on the same Wi-Fi. IPv4 only.
+  5555 is closed. `droidloom-lan.service` is installed and enabled (stop and start tested; an
+  Android or phone restart not yet); undo with `systemctl disable --now droidloom-lan`. It opens every port Android listens on to anyone on the same Wi-Fi. IPv4 only.
   Multicast discovery (casting, some printers) is not passed on. The kernel lacks `NFT_SOCKET`; with it, "Linux's own ports
   first" could be checked per packet instead of listed once.
 - The recording crash: the owner saw the screen freeze, then go blank, which fits a hang.
