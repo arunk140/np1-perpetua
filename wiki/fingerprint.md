@@ -182,7 +182,7 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 - The probe still exits 1: unloading the app through qcomtee answers service 2. A later run loads it again without trouble.
 
 ### Still to do
-1. Light under the finger: built (patch 0016, `boot-fp4.img`), not flashed or tested yet.
+1. Light under the finger: driver done and tested (patch 0016); `dim_layer` values and the sensor position are missing.
 2. The capture/enroll loop with a real finger (enrollImage 48 B, authImage 156 B), then template save and load.
 3. A spacewar worker for phonewave's helper (stock envelope + QSEECom key step), `sensor.conf`, `fingerprint.json`.
 4. Moving the lock screen to the TEE PIN (`gatekeeper=qseecom`, `secure-storage=qseecom` in the tail's `phone.conf`).
@@ -203,4 +203,7 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
 - Still unknown: the sensor's position on the panel (x, y, width, height).
 - Image: `vault/spacewar/boot-history/boot-fp4.img`, sha256 `473e29db1f32...`. Kernel config same as fp3.
   Rollback: `boot-fp3.img` (`9afac7584f1a...`).
-- Test once flashed: `device/spacewar/fingerprint/fp-light-test.py` (root, screen on).
+- Flashed to `boot_b` 2026-12-17, readback verified, boots to `running` with no failed units.
+- `device/spacewar/fingerprint/fp-light-test.py` (root, screen on) **passes**: the panel reports 4094 while lit and
+  2375 (the requested level) after SET 0 and after the 3 s timeout. No panel or DSI errors in the kernel log.
+  This is the panel's own readback; how bright it looks and whether the sensor sees enough light is not measured.
