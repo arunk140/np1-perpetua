@@ -232,3 +232,18 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
 - With the clamp: all start-up steps 0, no file changed, and authImage without a finger answers **1011 PREPROCESS_FAILED**,
   the sensible answer to an empty picture.
 
+### First finger on the sensor (2026-12-17)
+
+| Case | capture 1002:3 | authImage 1001:2 |
+|---|---|---|
+| No finger, lit (2 runs) | 0 | 1011 PREPROCESS_FAILED |
+| Finger, 3 of 3 touches | 0 | 1004 BAD_PARAMS |
+
+- The answers differ every time, so the sensor sees the finger: position, light and calibration work together.
+- Likely reading of 1004: the image passed preprocessing and the comparison then had no templates to compare with. Not
+  proven: 1004 also came back once without a finger, while `cali_data.so` could not be read. Enrolling settles it,
+  because enrollImage (1001:1) answers with progress.
+- Touch to lit 0.1 s or less, light on for 0.25 s, judging about 20 ms. No calibration file changed.
+- Next: enroll. Open point: `qseecom-secure-storage` (for the PIN token) and the sensor app's file service may both want
+  listeners 0x0a and 0x7000.
+
