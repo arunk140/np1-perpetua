@@ -82,6 +82,9 @@ All in the stock 32-bit envelope, status at +0x1c = 0:
 | SZSensor::init | 1002:2:728 | +0x2d4 = isDeviceUnlocked (1: bootloader unlocked) | 432 B sensor config at +0x20 (HAL keeps it), module id `P3N922` + OTP at +0x1d0 |
 | SZAlgo::init | 1001:0:180 | +0x24 = 1 | +0x28 = 60, +0x2c = 41 (HAL keeps +0x24/+0x28) |
 
-Headers come from libgf_hal rodata (`0x19050` → 1002:2, `0x19230` → 1001:0). No finger, no lighting
+| Sensor::captureImage | 1002:3:40 | +0x1c, +0x20 = the HAL's two arguments (0, 0 tried) | status 0 with no finger; the image stays in the app |
+
+Stock waits for the sensor UI (screen spot) before capture only if sensor config +0x47 is set; on this phone it is 0.
+Headers come from libgf_hal rodata (`0x19220` → 1002:3) (`0x19050` → 1002:2, `0x19230` → 1001:0). No finger, no lighting
 and no calibration files were needed for these. Test tool: the phone's patched probe copy
 (`STOCK_ENV=32 G3S_DETECT=1 G3S_STEPS="t:c:size[:off=byte],..." goodix-probe --identify goodixfp64.elf`).
