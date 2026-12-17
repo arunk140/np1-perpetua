@@ -377,4 +377,7 @@ Checked 2026-12-17: `test-pin-switch.py` on the PC (the switch, undo, and eight 
 - Step 4 done the same day with the owner's OK: `pin-switch.py to-hardware` succeeded, `deniald --lock-pin check` answers `confirmed` through the TEE, status says
   `fingerprint_authorization: true`, the undo timer is gone, the socket is enabled. The storage service starts for each PIN request and stops after
   it, with the fingerprint worker running beside it. Undo: `/var/lib/spacewar-pin/pin-switch.py undo` as root.
-- Not yet: an unlock by hand on the lock screen, a restart, step 5 (enrolling in Settings).
+- **Step 5: the owner enrolled a finger in Denial's Settings and unlocks the phone with it (2026-12-17).** 20 touches in 19 s, first try.
+  After it: match (373 ms touch to result), two touches rejected (1008; 468 and 473 ms), match (391 ms). Denial lit the sensor and
+  dimmed the rest on each touch logged (`dim_alpha=141`). Worker never restarted, no failed units.
+- Not yet: a restart, unlocking with the screen off, dimming judged by eye, the old test print and `/var/lib/goodix-test` removed.
