@@ -27,3 +27,15 @@ Started 2026-12-17.
    active-low, IRQ 34), `CONFIG_TEE_FP=m`. boot-fp1.img.
 2. `goodix-probe` built on the phone (`~/build/gfout`, gcc from pacman; pinned quic-teec/QCBOR/minkipc
    cloned by `build.py`). The assembled `goodixfp64.elf` stays on the phone/host, never in git.
+3. boot-fp1 on boot_b: `tee-fp` binds, `/dev/tee_fp`. QTEE accepts `registerLegacy` and opens
+   `IQSEEComCompatAppLoader`; `goodixfp64` **loads and runs**. On this QTEE `lookup` of an app that is not
+   loaded answers service error **2** (nx809j: 23).
+4. The request envelope differs from nx809j's. Stock `goodix::CaEntry::sendCommand` (libgf_hal 0x2c4ec),
+   one 64-byte block used for request and response through `QSEECom_send_modified_cmd` (32-bit):
+   `+0x00` buffer address (patched by QSEECom), `+0x04` command size, `+0x08` counter, `+0x10` time-of-day ms,
+   `+0x18` dump flag, `+0x1c` **status written by the app**, `+0x20` carveout buffer (2nd ion fd),
+   `+0x24` its size. Buffer = command (+0x8000 with TA log dump).
+   - 64-bit patch (`is64=1`): the 8-byte address overwrites the size; app answers **1012** at +0x1c.
+   - 32-bit patch: service error 1, because qcomtee's buffers sat above 4 GiB (`0x1_202fb000`).
+5. Patch 0014: `CONFIG_QCOMTEE_SHM_BELOW_4G` (ordinary qcomtee shared memory from ZONE_DMA32 first).
+   boot-fp2.img.
