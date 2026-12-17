@@ -1,0 +1,49 @@
+From 0717cd75b4b5303485b7a032fb8874e131527f6d Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 14:05:27 +0530
+Subject: [PATCH] usb: typec: fsa4480: retry the ID read after the supply comes
+ up
+
+On the Nothing Phone (1) the switch misses its first read at boot, so the
+probe gave up with -ENODEV and USB-C (UCSI, altmode) never came up. Binding
+it again later works. Retry the read up to five times, 10 ms apart.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/usb/typec/mux/fsa4480.c | 13 +++++++++++--
+ 1 file changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/usb/typec/mux/fsa4480.c b/drivers/usb/typec/mux/fsa4480.c
+index e05ab3c10..1b471b5b2 100644
+--- a/drivers/usb/typec/mux/fsa4480.c
++++ b/drivers/usb/typec/mux/fsa4480.c
+@@ -250,7 +250,7 @@ static int fsa4480_probe(struct i2c_client *client)
+ 	struct typec_mux_desc mux_desc = { };
+ 	struct fsa4480 *fsa;
+ 	int val = 0;
+-	int ret;
++	int ret, i;
+ 
+ 	fsa = devm_kzalloc(dev, sizeof(*fsa), GFP_KERNEL);
+ 	if (!fsa)
+@@ -271,7 +271,16 @@ static int fsa4480_probe(struct i2c_client *client)
+ 	if (ret && ret != -ENODEV)
+ 		return dev_err_probe(dev, ret, "Failed to get regulator\n");
+ 
+-	ret = regmap_read(fsa->regmap, FSA4480_DEVICE_ID, &val);
++	/*
++	 * The switch can miss its first transfers just after its supply comes
++	 * up (Nothing Phone (1): one failed read at boot, then it answers).
++	 */
++	for (i = 0; i < 5; i++) {
++		ret = regmap_read(fsa->regmap, FSA4480_DEVICE_ID, &val);
++		if (!ret)
++			break;
++		usleep_range(10000, 11000);
++	}
+ 	if (ret)
+ 		return dev_err_probe(dev, -ENODEV, "FSA4480 not found\n");
+ 
+-- 
+2.56.1
+

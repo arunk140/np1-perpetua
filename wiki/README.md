@@ -13,6 +13,7 @@ Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua main
 - [sleep.md](sleep.md) — suspend/resume tests, power-key wake, why the phone never sleeps on its own
 - [cameras.md](cameras.md) — front and ultra-wide cameras, CCI fix, raw capture
 - [modem.md](modem.md) — modem boots via dmail, IMEIs valid, no SIM to test calls/data
+- [connectivity.md](connectivity.md) — USB-C switch fix, charging, hotspot, DroidLoom
 - [boot-log.md](boot-log.md) — what each test boot showed
 - [plan.md](plan.md) — draft porting plan
 - [links.md](links.md) — all collected links, by category
