@@ -76,3 +76,9 @@ Server = https://packages.denialwm.org/phone/$arch
 
 ## 8. SSH after phonewave-system
 - Phonewave's sshd config listens only on 10.77.71.2 and allows keys only. **Root key login is now refused**, even though `/root/.ssh/authorized_keys` is still there (not looked into yet). Log in as `arun` with the same key, and use `sudo` for root.
+
+## 9. Apps
+
+No app store: Arch Linux ARM's repos through `pacman` ([core] [extra] [alarm] [aur] in pacman.conf).
+Firefox 162.0.1 installed 2026-12-17 (`sudo pacman -S firefox`); runs on Wayland with the desktop layout
+(postmarketOS's `mobile-config-firefox` is not packaged here). Chromium and Epiphany are in [extra] too.
