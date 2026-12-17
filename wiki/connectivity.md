@@ -96,3 +96,20 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
 - Left to try, each may reset the phone: the decoder (is it the encoder or the whole codec block?), the older `venus` driver on the same
   block, and the internal buffer sizes this phone's older firmware expects against what `iris_vpu_buffer.c` allocates.
 
+### Docker Engine and btop (2026-12-17)
+
+- Installed from Arch Linux ARM: `docker` 29.10.2, `btop` 1.4.8. `docker.service` is enabled. Compose and buildx are not installed.
+- Kernel needs no change. It lacks `NFT_COMPAT` and IP sets, so Docker uses its own nftables backend:
+  `device/spacewar/docker/daemon.json` -> `/etc/docker/daemon.json`, and `90-docker-forward.conf` -> `/etc/sysctl.d/` (that backend
+  wants `ip_forward` on beforehand).
+- `droidloom-lan` sends new connections from Wi-Fi to Android, so its prerouting chain now runs after Docker's (`dstnat + 10`):
+  ports published by Docker win over Android's.
+- Checked: container DNS and HTTPS, memory limit, a published port from the phone and from the PC over Wi-Fi and USB; Android still has
+  internet, 1716 and 22 answer, 5555 closed. Not checked: a restart with Docker enabled.
+- Published ports are open to the whole Wi-Fi network; `-p 127.0.0.1:8080:80` keeps one on the phone.
+- `docker` needs `sudo`: the user was not put in the `docker` group, which amounts to root.
+- No I/O limits (`io.weight`, `io.max`): the kernel does not offer the cgroup `io` controller.
+- Undo: `systemctl disable --now docker.service docker.socket`, `pacman -Rns docker btop`, delete the two files.
+- Seen meanwhile, before the install (18:54:25): one gatekeeper verify ended with result -13 and left a failed unit. Cause not checked;
+  a verify 22 s earlier succeeded.
+

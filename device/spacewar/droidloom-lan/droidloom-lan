@@ -6,7 +6,7 @@
 # (only a packet marked as addressed to this host is forwarded), and admits it
 # in DroidLoom's own forward chain, whose drop no other table can override.
 # Ports a Linux program listens on when `up` runs stay Linux's, and SSH, DHCP
-# and mDNS always. Android's debugging port 5555 is never opened.
+# and mDNS always; so do ports Docker publishes, whose rules come first. Android's debugging port 5555 is never opened.
 # DroidLoom makes its table anew at each start: run `up` again then.
 # Android's own broadcasts go out to the Wi-Fi network's broadcast address, so
 # apps can search too; run `up` again when that network changes.
@@ -56,7 +56,7 @@ table ip $own {
 		$out_mark
 	}
 	chain lan_to_android {
-		type nat hook prerouting priority dstnat; policy accept;
+		type nat hook prerouting priority dstnat + 10; policy accept;
 		iifname "$wifi" fib daddr type { local, broadcast } udp dport != { $udp } counter dnat to $android
 		iifname "$wifi" fib daddr type local tcp dport != { $tcp } counter dnat to $android
 		$out_nat
