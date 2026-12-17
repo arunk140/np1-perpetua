@@ -247,3 +247,14 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
 - Next: enroll. Open point: `qseecom-secure-storage` (for the PIN token) and the sensor app's file service may both want
   listeners 0x0a and 0x7000.
 
+## PIN token and calibration together (2026-12-17)
+
+- `qseecom-secure-storage` and the sensor app's file service both need listener **0x7000**, so they run one after the
+  other: key step, preEnroll, token, stop the service and unmount `persist`, register our store, sensor and algorithm
+  init, group, enroll. The challenge survives the later start-up steps: enroll answers **0**.
+- One token costs one authenticated RPMB commit (the PIN failure counter).
+- `fp-enroll-test.py --start-only` (root, PIN on stdin) checks all this without a finger. Without the option it enrolls,
+  saves (1000:9:36, +0x1c group, +0x20 finger id), reloads the app and compares touches. `fp_common.py` is shared.
+- enrollImage 1001:1:48 reply, from the stock loop: +0x20 finger id, +0x28 u16 touches left.
+- The calibration originals in `persist/goodix` are intact (all 10 files equal the backup).
+

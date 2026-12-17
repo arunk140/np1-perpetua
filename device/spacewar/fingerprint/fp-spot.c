@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 /* Full-screen black page with the fingerprint spot at its native position.
  * stdout: "ready W H", "down", "up", "closed".
- * stdin:  "spot 0|1" (dark ring or white disc), "dots N", "quit".
+ * stdin:  "spot 0|1" (dark ring or white disc), "dots N", "bar 0-100",
+ *         "mark 0|1|2" (nothing, green, red), "other 0|1" (orange ring), "quit".
  * Needs wayland-scanner output for xdg-shell, viewporter and
  * idle-inhibit-unstable-v1 next to it. No fingerprint data passes here. */
 #define _GNU_SOURCE
@@ -27,7 +28,7 @@ static struct zwp_idle_inhibit_manager_v1 *inhibit;
 static struct wl_surface *surface;
 static struct wp_viewport *viewport;
 static struct wl_touch *touch;
-static int width, height, ready, closed, spot, dots, finger = -1;
+static int width, height, ready, closed, spot, dots, bar, mark, other, finger = -1;
 
 static void say(const char *s) { puts(s); fflush(stdout); }
 static void buffer_release(void *d, struct wl_buffer *b)
@@ -56,6 +57,11 @@ static void draw(void)
     if (spot) disc(px, CX, CY, R, 0, 0xffffffff);
     else disc(px, CX, CY, R + 6, R, 0xff505050);
     for (int i = 0; i < dots; i++) disc(px, CX - 80 + 80 * i, CY - 260, 20, 0, 0xff30c060);
+    if (other) disc(px, CX, CY, R + 40, R + 24, 0xffff9020);
+    if (mark) disc(px, CX, CY - 260, 26, 0, mark == 1 ? 0xff30c060 : 0xffe04040);
+    for (int y = CY - 360; bar && y < CY - 340; y++)
+        for (int x = 0; x < 600; x++)
+            px[y * W + 240 + x] = x < bar * 6 ? 0xff30c060 : 0xff404040;
     struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, (int32_t)size);
     struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, W, H, W * 4, WL_SHM_FORMAT_XRGB8888);
     wl_shm_pool_destroy(pool);
@@ -141,6 +147,9 @@ static int order(void)
     if (!fgets(line, sizeof(line), stdin) || !strncmp(line, "quit", 4)) return 0;
     if (sscanf(line, "spot %d", &n) == 1) spot = n != 0;
     if (sscanf(line, "dots %d", &n) == 1 && n >= 0 && n <= 3) dots = n;
+    if (sscanf(line, "bar %d", &n) == 1 && n >= 0 && n <= 100) bar = n;
+    if (sscanf(line, "mark %d", &n) == 1) mark = n;
+    if (sscanf(line, "other %d", &n) == 1) other = n != 0;
     if (ready) draw();
     return 1;
 }

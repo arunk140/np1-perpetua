@@ -51,7 +51,7 @@
      printf("Goodix envelope_status=%d packet_status=%d\n",(int32_t)response[7],(int32_t)packet[3]);
      ret=response[7] ? (int32_t)response[7]:(int32_t)packet[3];
   done:
-@@ -144,8 +156,104 @@
+@@ -144,8 +156,120 @@
      }
      return 0;
  }
@@ -91,9 +91,15 @@
 +    size_t n=fread(token,1,69,f); int extra=fgetc(f)!=EOF;
 +    return pclose(f) || n!=69 || extra ? -1:0;
 +}
++/* A token fetched ahead by "token", so its storage service can be stopped
++ * before "store" serves the app's own files on the same listener. */
++static unsigned char kept_token[69];
++static uint64_t challenge;
++static int keep_token=0;
++static int store_open(void);
 +static int g3s_steps(struct qcomtee_object *root,struct qcomtee_object *app,const char *spec)
 +{
-+    char *copy=strdup(spec),*save=NULL; int ret=0; uint64_t challenge=0;
++    char *copy=strdup(spec),*save=NULL; int ret=0;
 +    for (char *step=strtok_r(copy,",",&save);step;step=strtok_r(NULL,",",&save)) {
 +        uint32_t packet[1024]={0}; unsigned t=0,c=0,n=0; int used=0,hat=0;
 +        if (sscanf(step,"%u:%u:%u%n",&t,&c,&n,&used)<3 || n>4096) { ret=1; break; }
@@ -107,7 +113,8 @@
 +                hat=2; break;
 +            }
 +            if (q[1]=='!') { /* :!  signed token at +0x21, as FingerprintCore::enroll */
-+                if (n<0x21+69 || signed_token(challenge,(unsigned char *)packet+0x21)) {
++                if (n>=0x21+69 && keep_token) memcpy((unsigned char *)packet+0x21,kept_token,69);
++                else if (n<0x21+69 || signed_token(challenge,(unsigned char *)packet+0x21)) {
 +                    puts("no signed token; step not sent"); free(copy); return 1; }
 +                hat=1; break;
 +            }
@@ -144,10 +151,19 @@
 +    const char *spec=getenv("G3S_STEPS"); char line[2048];
 +    if (!getenv("G3S_STDIN"))
 +        return g3s_steps(root,app,spec ? spec:"1002:9:32,1002:0:28,1002:1:44");
++    /* Unbuffered: the token helper reads the PIN from this same stdin. */
++    setvbuf(stdin,NULL,_IONBF,0);
 +    while (fgets(line,sizeof(line),stdin)) {
 +        line[strcspn(line,"\n")]=0;
-+        if (*line) printf("DONE %d\n",g3s_steps(root,app,line));
++        if (!*line) continue;
++        int status;
++        if (!strcmp(line,"token")) {
++            status=signed_token(challenge,kept_token); keep_token=!status;
++        } else if (!strcmp(line,"store")) status=store_open();
++        else status=g3s_steps(root,app,line);
++        printf("DONE %d\n",status);
 +    }
++    explicit_bzero(kept_token,sizeof(kept_token));
 +    return 0;
 +}
  static int identify(struct qcomtee_object *root,struct qcomtee_object *app)
@@ -156,24 +172,21 @@
      /* SensorDetector::detectSensor: the last 16 bytes are gf_sensor_info.
       * Do not guess its fields until the hardware response is established.
       */
-@@ -248,6 +356,7 @@
+@@ -248,6 +372,13 @@
      return status ? 1 : 0;
  }
  
 +#include "goodix-storage-cap.h"
++static struct goodix_storage storage;
++static struct qcomtee_object *store_root,*store_env;
++static int store_open(void)
++{
++    return storage_start(&storage,store_root,store_env,getenv("FP_STORE_LOCK"),getenv("FP_STORE"),true);
++}
  #ifndef GOODIX_PROBE_LIBRARY
  int main(int argc,char **argv)
  {
-@@ -264,7 +373,7 @@
-     }
-     if (identity()) { fputs("No TEE fingerprint driver\n",stderr); return 1; }
-     setvbuf(stdout,NULL,_IONBF,0);
--    int ret=1,control=-1;
-+    int ret=1,control=-1; static struct goodix_storage storage;
-     struct qcomtee_object *root=NULL,*env=NULL,*loader=NULL,*app=NULL;
-     root=qcomtee_object_root_init("/dev/tee0",tee_call,NULL,NULL);
-     if (!root) goto done;
-@@ -286,7 +395,7 @@
+@@ -286,7 +417,7 @@
          printf("goodixfp64 already loaded, ELF class=%u\n",arch);
          qcomtee_object_refs_dec(find[2].object);
          if (!transport) { fputs("Existing fingerprint session; refusing to change it\n",stderr); goto done; }
@@ -182,11 +195,12 @@
      else goto done;
      if (transport) { ret=0; goto done; }
      if (detect) {
-@@ -298,12 +407,14 @@
+@@ -298,12 +429,15 @@
          }
          if (ioctl(control,TEE_FP_IOC_ENABLE_POWER)) { perror("Goodix power on"); goto done; }
      }
-+    if (getenv("FP_STORE") && storage_start(&storage,root,env,getenv("FP_STORE_LOCK"),getenv("FP_STORE"),true)) goto done;
++    store_root=root;store_env=env;
++    if (getenv("FP_STORE") && !getenv("FP_STORE_LATER") && store_open()) goto done;
      app=load(root,loader,argv[2]);
      if (!app) goto done;
      ret=auth ? authentication_setup(root,loader,app):detect ? identify(root,app):query ? version(root,app):0;
