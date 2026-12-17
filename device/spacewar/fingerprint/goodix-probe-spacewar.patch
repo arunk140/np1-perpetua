@@ -1,0 +1,145 @@
+--- a/services/fingerprint/goodix/goodix-probe.c
++++ b/services/fingerprint/goodix/goodix-probe.c
+@@ -6,6 +6,7 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <linux/tee_fp.h>
++#include <linux/qcom_qseecom.h>
+ #include <stdarg.h>
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -102,11 +103,16 @@
+      * A zero here returns service error 1 on this signed application. */
+     uint32_t offsets[4]={0,0,0,0},is64=1;
+     int ret=-1;
+-    if (size<32 || size>4096 || size%4) return -1;
++    if (size<16 || size>4096*1 || size%4) return -1;
+     if (qcomtee_memory_object_alloc(4096,root,&memory)) return -1;
+     void *mapping=qcomtee_memory_object_addr(memory);
+     memset(mapping,0,4096);memcpy(mapping,packet,size);
+-    request[2]=(uint32_t)size;request[3]=1;
++    static uint32_t counter;
++    if (getenv("STOCK_ENV")) {
++        /* libgf_hal CaEntry::sendCommand: [1]=size [2]=counter [4..5]=ms */
++        request[1]=(uint32_t)size;request[2]=++counter;
++        is64=atoi(getenv("STOCK_ENV"))==64;
++    } else { request[2]=(uint32_t)size;request[3]=1; }
+     uint64_t ms=(uint64_t)time(NULL)*1000;
+     memcpy(request+4,&ms,sizeof(ms));
+     struct qcomtee_param p[]={in(request,64),in(response,64),in(offsets,16),in(&is64,4),
+@@ -115,6 +121,11 @@
+     if (invoke(app,"Goodix command",0,p,10)) goto done;
+     if (p[5].ubuf.size<32) { fputs("Short response envelope\n",stderr); goto done; }
+     memcpy(packet,mapping,size);
++    if (getenv("STOCK_ENV")) {
++        printf("out sizes: request_out=%zu response=%zu\n",p[4].ubuf.size,p[5].ubuf.size);
++        for (int k=0;k<16;k++) printf("%08x%s",response[k],k%8==7?"\n":" ");
++        for (int k=0;k<16;k++) printf("%08x%s",request_out[k],k%8==7?"\n":" ");
++    }
+     printf("Goodix envelope_status=%d packet_status=%d\n",(int32_t)response[7],(int32_t)packet[3]);
+     ret=response[7] ? (int32_t)response[7]:(int32_t)packet[3];
+  done:
+@@ -144,8 +155,94 @@
+     }
+     return 0;
+ }
++static void __attribute__((unused)) hexdump(const char *label,const void *v,size_t n)
++{
++    const unsigned char *b=v; printf("%s:",label);
++    for (size_t i=0;i<n;i++) printf("%s%02x",i%16?" ":"\n  ",b[i]);
++    putchar('\n');
++}
++/* G3S_STEPS="target:cmd:size[:off=byte]...,..." ; prints non-zero reply bytes. */
++/* Stock CaEntry::startTap: keymaster wraps its token key for the loaded sensor
++ * app; the 256-byte reply goes to the app unread. Prints status and sizes. */
++static int wrapped_key(unsigned char reply[256])
++{
++    uint32_t request[2]={0x205,2},h[3];
++    struct qcom_qseecom_lookup lk={.name="keymaster64"};
++    int fd=open("/dev/qseecom_app",O_RDWR|O_CLOEXEC),ret=-1;
++    if (fd<0) { perror("/dev/qseecom_app"); return -1; }
++    if (ioctl(fd,QCOM_QSEECOM_IOC_LOOKUP,&lk)) { perror("lookup keymaster64"); goto done; }
++    struct qcom_qseecom_send s={.app_id=lk.app_id,.req_len=8,.rsp_len=256,
++        .req_ptr=(uintptr_t)request,.rsp_ptr=(uintptr_t)reply};
++    if (ioctl(fd,QCOM_QSEECOM_IOC_SEND,&s)) { perror("get wrapped key"); goto done; }
++    memcpy(h,reply,12);
++    printf("wrapped key: status=%d offset=%u length=%u\n",(int32_t)h[0],h[1],h[2]);
++    ret=h[0]?-1:0;
++ done:
++    close(fd); return ret;
++}
++/* A 69-byte hw_auth_token for this challenge from HAT_HELPER, which inherits
++ * stdin (the PIN) and writes only the token to stdout. */
++static int signed_token(uint64_t challenge,unsigned char token[69])
++{
++    const char *helper=getenv("HAT_HELPER"); char line[512];
++    if (!helper || !challenge) return -1;
++    snprintf(line,sizeof(line),"%s %llu",helper,(unsigned long long)challenge);
++    FILE *f=popen(line,"r"); if (!f) return -1;
++    size_t n=fread(token,1,69,f); int extra=fgetc(f)!=EOF;
++    return pclose(f) || n!=69 || extra ? -1:0;
++}
++static int g3s_detect(struct qcomtee_object *root,struct qcomtee_object *app)
++{
++    const char *spec=getenv("G3S_STEPS");
++    if (!spec) spec="1002:9:32,1002:0:28,1002:1:44";
++    char *copy=strdup(spec),*save=NULL; int ret=0; uint64_t challenge=0;
++    for (char *step=strtok_r(copy,",",&save);step;step=strtok_r(NULL,",",&save)) {
++        uint32_t packet[1024]={0}; unsigned t=0,c=0,n=0; int used=0,hat=0;
++        if (sscanf(step,"%u:%u:%u%n",&t,&c,&n,&used)<3 || n>4096) { ret=1; break; }
++        packet[1]=t; packet[2]=c;
++        for (const char *q=step+used;*q==':';) {
++            unsigned off,val; int k=0;
++            if (q[1]=='k') { /* :k  wrapped token key at +0x1c */
++                if (n!=0x1c+256 || wrapped_key((unsigned char *)packet+0x1c)) {
++                    explicit_bzero(packet,sizeof(packet));
++                    puts("no wrapped key; step not sent"); free(copy); return 1; }
++                hat=2; break;
++            }
++            if (q[1]=='!') { /* :!  signed token at +0x21, as FingerprintCore::enroll */
++                if (n<0x21+69 || signed_token(challenge,(unsigned char *)packet+0x21)) {
++                    puts("no signed token; step not sent"); free(copy); return 1; }
++                hat=1; break;
++            }
++            if (q[1]=='@') { /* :@off=text up to the next ':' */
++                if (sscanf(q,":@%x=%n",&off,&k)<1 || !k || off>=n) break;
++                const char *t=q+k; size_t len=strcspn(t,":");
++                if (off+len>=n) break;
++                memcpy((unsigned char *)packet+off,t,len); q=t+len; continue;
++            }
++            if (sscanf(q,":%x=%x%n",&off,&val,&k)<2 || off>=n) break;
++            ((unsigned char *)packet)[off]=(unsigned char)val; q+=k;
++        }
++        int r=command(root,app,packet,n);
++        if (hat==1) explicit_bzero((unsigned char *)packet+0x21,69);
++        if (hat==2) explicit_bzero((unsigned char *)packet+0x1c,256);
++        if (t==1000 && c==2 && !r) { memcpy(&challenge,(unsigned char *)packet+0x20,8); printf("challenge nonzero=%d\n",challenge!=0); }
++        printf("STEP %u:%u:%u rc=%d status@1c=%u\n",t,c,n,r,n>0x1c?((uint32_t *)packet)[7]:0);
++        const unsigned char *b=(const unsigned char *)packet;
++        for (unsigned i=0x20;i<n;i+=16) {
++            int any=0; for (unsigned j=i;j<i+16&&j<n;j++) any|=b[j];
++            if (!any) continue;
++            printf("  %04x:",i); for (unsigned j=i;j<i+16&&j<n;j++) printf(" %02x",b[j]);
++            printf("  |"); for (unsigned j=i;j<i+16&&j<n;j++) putchar(b[j]>=32&&b[j]<127?b[j]:'.');
++            printf("|\n");
++        }
++        if (r) { ret=1; if (!getenv("G3S_CONTINUE")) break; }
++    }
++    free(copy);
++    return ret;
++}
+ static int identify(struct qcomtee_object *root,struct qcomtee_object *app)
+ {
++    if (getenv("G3S_DETECT")) return g3s_detect(root,app);
+     /* SensorDetector::detectSensor: the last 16 bytes are gf_sensor_info.
+      * Do not guess its fields until the hardware response is established.
+      */
+@@ -286,7 +383,7 @@
+         printf("goodixfp64 already loaded, ELF class=%u\n",arch);
+         qcomtee_object_refs_dec(find[2].object);
+         if (!transport) { fputs("Existing fingerprint session; refusing to change it\n",stderr); goto done; }
+-    } else if (status==23) puts("goodixfp64 not loaded");
++    } else if (status==23||status==2) puts("goodixfp64 not loaded");
+     else goto done;
+     if (transport) { ret=0; goto done; }
+     if (detect) {

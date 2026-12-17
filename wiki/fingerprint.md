@@ -97,7 +97,7 @@ Still stock 32-bit envelope, after sensor+algo init:
 |---|---|---|
 | setActiveGroup | 1000:0:288 | +0x1c group id, +0x20 path string (`/data/vendor_de/0/fpdata`). status 0 |
 | preEnroll | 1000:2:40 | returns a 64-bit **challenge** at +0x20. status 0 |
-| enroll | 1000:3:108 | +0x1c group; +0x20 a 60-byte HAT (hw_auth_token). Empty HAT → **1058 GF_ERROR_INVALID_CHALLENGE** |
+| enroll | 1000:3:108 | +0x1c group; +0x20 a zero byte; **+0x21** the 69-byte HAT (hw_auth_token) (corrected). Empty HAT → **1058 GF_ERROR_INVALID_CHALLENGE** |
 
 So enroll needs a hw_auth_token signed over the pre-enroll challenge by the TEE Gatekeeper after a PIN
 verify — phonewave's `goodix-gatekeeper-worker` + keymaster shared secret (same as nx809j). The sensor
@@ -160,3 +160,29 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 - `/run/gatekeeper/worker.sock` was deliberately **not** created, so Denial still uses the software PIN.
 - Backups: `persist.img` (11:46) was stale: `nt_battery` had changed, the secure files under `data/` had not. The
   copy from right before enrolling is `vault/spacewar/backup/parts/persist-before-tee-pin.img` (`08429350...`).
+
+## Enroll is authorized (2026-12-17, boot-fp3)
+
+`1000:3:108` (enroll) → **status 0**. No finger has been enrolled yet: the test sent postEnroll straight after.
+
+| Attempt | Result |
+|---|---|
+| Empty token | 1058 INVALID_CHALLENGE |
+| Signed token at +0x21, no key step | 1012 GENERIC (the app had no key to check the signature) |
+| Key step first, then the same | 0 |
+
+- Key step (stock `CaEntry::startTap`, right after loading the app): over QSEECom send `keymaster64` the words
+  `0x205, 2`, 256-byte reply (status, offset 12, length 152); put the whole reply at +0x1c of sensor command
+  **1000:10:284**. Opaque to us; never log it. nx809j puts it at +0x20 of a 288-byte packet.
+- Full order: 1000:10 key, 1002:9, 1002:0, 1002:1, 1002:2, 1001:0, 1000:0 group, 1000:2 preEnroll (challenge),
+  Gatekeeper verify with that challenge, 1000:3 enroll, 1000:4 postEnroll.
+- No HMAC sharing (0x220e/0x220f) was needed.
+- Tools in `device/spacewar/fingerprint/`: `goodix-probe-spacewar.patch`, `hat-helper.py`, `fp-enroll-auth.sh`,
+  `tee-pin.py` (PIN on stdin only). Needs `qseecom-secure-storage` running; stopped again afterwards, `persist` unmounted.
+- The probe still exits 1: unloading the app through qcomtee answers service 2. A later run loads it again without trouble.
+
+### Still to do
+1. Light under the finger: `/dev/fp_illumination` in `panel-raydium-rm692e5.c`.
+2. The capture/enroll loop with a real finger (enrollImage 48 B, authImage 156 B), then template save and load.
+3. A spacewar worker for phonewave's helper (stock envelope + QSEECom key step), `sensor.conf`, `fingerprint.json`.
+4. Moving the lock screen to the TEE PIN (`gatekeeper=qseecom`, `secure-storage=qseecom` in the tail's `phone.conf`).
