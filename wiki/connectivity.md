@@ -105,11 +105,24 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
 - `droidloom-lan` sends new connections from Wi-Fi to Android, so its prerouting chain now runs after Docker's (`dstnat + 10`):
   ports published by Docker win over Android's.
 - Checked: container DNS and HTTPS, memory limit, a published port from the phone and from the PC over Wi-Fi and USB; Android still has
-  internet, 1716 and 22 answer, 5555 closed. Not checked: a restart with Docker enabled.
+  internet, 1716 and 22 answer, 5555 closed. Docker also started by itself after a restart.
 - Published ports are open to the whole Wi-Fi network; `-p 127.0.0.1:8080:80` keeps one on the phone.
 - `docker` needs `sudo`: the user was not put in the `docker` group, which amounts to root.
 - No I/O limits (`io.weight`, `io.max`): the kernel does not offer the cgroup `io` controller.
 - Undo: `systemctl disable --now docker.service docker.socket`, `pacman -Rns docker btop`, delete the two files.
 - Seen meanwhile, before the install (18:54:25): one gatekeeper verify ended with result -13 and left a failed unit. Cause not checked;
   a verify 22 s earlier succeeded.
+
+### Video chip drivers blocked; recording works in software (2026-12-17)
+
+- `device/spacewar/video-block/90-spacewar-no-video-codec.conf` -> `/etc/modprobe.d/`. After a restart neither `qcom_iris` nor
+  `venus_core` is loaded. The GPU has its own driver (`msm`) and is unaffected: the shell's GPU time keeps growing.
+- `screen-record toggle` then used libx264: no reset, valid 1080x2400 file with a real picture. About 24% of the whole CPU.
+- But its settings (60 fps, 1 thread) are too much for this phone: about 12 s of recording gave a 16.4 s file, finished some 20 s
+  after the stop. ffmpeg alone, fed through a pipe: 38 fps with 1 thread, 54 with 4; at 720x1600, 85 and 102.
+- Live with `screen-record capture --fps 30`: 1 thread finished 12 s after the stop, 4 threads 2 s after (324 frames, 185 captured).
+  So 30 fps with 4 threads is the setting to build into `screen-record` for this phone. Not done yet.
+- With the screen off the recorder waits for it to turn on; stopping before that leaves no file.
+- Not checked: video playback in Linux and Android apps without the chip.
+- Undo: delete the file and restart. The encoder will then reset the phone again.
 
