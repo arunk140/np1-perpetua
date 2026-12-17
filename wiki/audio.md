@@ -76,3 +76,17 @@ synchronous external abort and the phone locks up and reboots (2026-12-17, saved
 
 From a PC's USB port the charger negotiates SDP with a 100 mA input limit, which does not keep up
 with the screen on. Use a wall charger.
+
+## Stutter in Android apps (2026-12-17)
+
+- `pw-top` counted about 23 errors a second on the speaker sink while an Android app played, with the CPU 96% idle. DroidLoom asks for
+  256-frame cycles (`PW_KEY_NODE_LATENCY` in its `pipewire.c`); the ALSA period of this DSP is 480 frames, so its position moves in
+  steps larger than a cycle and the buffer runs dry.
+- Output restarted three times per setting, errors counted over about 5 s: 256 frames 23.5/s each time, 512 and 1024 none. Going from a
+  larger cycle back to 256 without a restart hides the fault, because the extra fill stays.
+- Fix: `device/spacewar/audio/50-spacewar-quantum.conf` -> `/etc/pipewire/pipewire.conf.d/`, `default.clock.min-quantum = 512`
+  (10.7 ms a cycle instead of 5.3). Set live with `pw-metadata -n settings 0 clock.min-quantum 512`.
+- After it: three restarts, about two errors as the first one started, then none; none in 20 s of steady playback. Measured on the
+  speaker only, not Bluetooth, USB or calls. Not checked: a restart of the phone (`pw-config` shows the file is read).
+- Undo: delete the file and restart.
+
