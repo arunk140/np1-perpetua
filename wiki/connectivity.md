@@ -87,4 +87,12 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
 - `device/spacewar/iris-encoder-test.patch`: module switches `test_no_collapse` and `test_max_power` to tell them apart without flashing.
 - Also seen: a [pending series](https://ratatoskr.run/linux-arm-msm/2026/08/17429833/t) says this block is IO-coherent and adds `dma-coherent`
   to its node; ours lacks it. It explains wrong picture data more than a reset.
+- **Both theories ruled out (same evening)**, with the owner's OK for three resets: the test module with `test_no_collapse=1`, with
+  `test_max_power=1`, and with both. Each time the same: 640x480, driver state 4, reset, no kernel error in the saved console log.
+  So neither power-off between frames nor low clock/bandwidth explains it. Logs: `logs/iris-encoder-test2-{1,2,3}.log` (local).
+- The phone recovers alone each time; fingerprint, `droidloom-lan` and the PIN socket came back.
+- Workaround, not applied: keep `qcom_iris` and `venus_core` (it matches the same device) from loading. `screen-record` then encodes with
+  libx264 (`capture.rs` falls back when no hardware encoder is found). Cost: no hardware video decoding, more battery use.
+- Left to try, each may reset the phone: the decoder (is it the encoder or the whole codec block?), the older `venus` driver on the same
+  block, and the internal buffer sizes this phone's older firmware expects against what `iris_vpu_buffer.c` allocates.
 
