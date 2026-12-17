@@ -1,0 +1,67 @@
+From fb91906dba05daf5222ad028ff31a8865125cd78 Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 14:14:48 +0530
+Subject: [PATCH] arm64: dts: qcom: sm7325-nothing-spacewar: fingerprint sensor
+ control
+
+The Goodix optical sensor's SPI bus belongs to QTEE. Describe its power
+switch (GPIO 2), reset (61) and interrupt (34) from stock's goodix_fp node
+for tee-fp, and build tee-fp.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../boot/dts/qcom/sm7325-nothing-spacewar.dts | 26 +++++++++++++++++++
+ devices/spacewar/kernel.config                |  3 +++
+ 2 files changed, 29 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+index 06496771a..ac59324ec 100644
+--- a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
++++ b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+@@ -300,6 +300,32 @@ vreg_camf_vana_2p8: regulator-camf-vana {
+ 		vin-supply = <&vreg_bob>;
+ 	};
+ 
++	/* Stock goodix_fp: fp-gpio-power, a load switch on GPIO 2 */
++	vreg_fp_3p3: regulator-fp {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_fp_3p3";
++
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++
++		gpio = <&tlmm 2 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++
++		vin-supply = <&vreg_bob>;
++	};
++
++	/*
++	 * Goodix under-display optical sensor (G3S family, goodixfp64 in QTEE).
++	 * Its SPI bus (QUP SE14) belongs to the secure world; Linux only powers,
++	 * resets and watches the interrupt (stock fp-gpio-reset 61, fp-gpio-irq 34).
++	 */
++	fingerprint {
++		compatible = "goodix,g3s";
++		reset-gpios = <&tlmm 61 GPIO_ACTIVE_LOW>;
++		interrupt-gpios = <&tlmm 34 GPIO_ACTIVE_HIGH>;
++		vdd-supply = <&vreg_fp_3p3>;
++	};
++
+ 	vreg_camf_vdig_1p1: regulator-camf-vdig {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vreg_camf_vdig_1p1";
+diff --git a/devices/spacewar/kernel.config b/devices/spacewar/kernel.config
+index 888807d26..3bce58bbd 100644
+--- a/devices/spacewar/kernel.config
++++ b/devices/spacewar/kernel.config
+@@ -25,3 +25,6 @@ CONFIG_SND_SOC_TFA987X=m
+ CONFIG_SC_CAMCC_7280=y
+ CONFIG_VIDEO_IMX471=m
+ CONFIG_VIDEO_S5KJN1=m
++
++# Fingerprint: power/reset/IRQ for the Goodix optical sensor whose SPI QTEE owns
++CONFIG_TEE_FP=m
+-- 
+2.56.1
+
