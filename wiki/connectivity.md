@@ -126,3 +126,20 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
 - Not checked: video playback in Linux and Android apps without the chip.
 - Undo: delete the file and restart. The encoder will then reset the phone again.
 
+### Sensors and auto-rotate (2026-12-17)
+
+- Auto-rotate did nothing because the ADSP offered no sensors (`steinerctl list`: all `none`): its drivers take their settings from
+  `hexagonrpcd`, which `phone.conf` in the boot tail did not turn on. Rotation lock was off.
+- `systemctl start hexagonrpcd@adsp.service` brought them up in seconds, without restarting the ADSP: accelerometer and gyroscope
+  (LSM6DSO), compass (MMC56x3x), light and proximity (STK32660), step detector. The files come read-only from stock `vendor` and `persist`.
+- Flat on its back the accelerometer reads z = +9.75, as expected. Which way is up is not checked yet; if rotation is off by a
+  quarter or half turn, the tail needs `steinerd/top`.
+- On the phone now: `systemctl add-wants multi-user.target hexagonrpcd@adsp.service`. For the next boot image: `sensors=adsp` in
+  `device/spacewar/tail/phone.conf`. Not checked: a restart with it on.
+- Undo: `systemctl disable --now hexagonrpcd@adsp.service`, or delete the link in `/etc/systemd/system/multi-user.target.wants/`.
+
+### btop on the phone's screen
+
+- All four boxes need 80 columns; the terminal has 46. `shown_boxes = "proc"` in `~/.config/btop/btop.conf` fits, and so does memory
+  with network. The old file is `btop.conf.before-small`.
+
