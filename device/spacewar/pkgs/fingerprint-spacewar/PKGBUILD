@@ -1,0 +1,67 @@
+# The Phone (1)'s fingerprint worker, until phonewave's fingerprint-phonewave
+# has it (patches-phonewave/). Adds files only: the changed storage service is
+# used through a drop-in, so removing this package restores phonewave's own.
+# Build on the phone: tools/build-fingerprint-pkg.sh. phonewave.tar is
+# services/fingerprint of the phonewave branch `spacewar`.
+pkgname=fingerprint-spacewar
+pkgver=1
+pkgrel=1
+pkgdesc="Goodix G3s fingerprint worker for the Nothing Phone (1)"
+arch=(aarch64)
+license=(LGPL-2.1-or-later)
+depends=(fingerprint-phonewave)
+makedepends=(git)
+options=(!debug)
+source=(phonewave.tar
+	"quic-teec::git+https://github.com/qualcomm/quic-teec.git#commit=736419e25a2036aac3292a10a93e394a90750ca3"
+	"qcbor::git+https://github.com/laurencelundblade/QCBOR.git#commit=a3fce5f34d7b30f12d7b9161185171c6fe137737"
+	"minkipc::git+https://github.com/qualcomm/minkipc.git#commit=6ab4aedfbbacd366f0e064c1c72b09ad54b31761")
+sha256sums=(SKIP SKIP SKIP SKIP)
+
+prepare() {
+	local p
+	git -C minkipc checkout -q . && git -C minkipc clean -ffdxq
+	for p in services/fingerprint/uff/deps/minkipc/*.patch; do git -C minkipc apply "$srcdir/$p"; done
+}
+
+build() {
+	local src=services/fingerprint f objects=()
+	mkdir -p out
+	local deps=(-DUSE_QCBOR -I$src/uff/include -Iquic-teec/libqcomtee/include -Iquic-teec/libqcomtee/src
+		-Iqcbor/inc -Iminkipc/listeners/libfsservice/{fs,gpfs,cmn})
+	for f in quic-teec/libqcomtee/src/{qcomtee_object,objects/credentials_obj,objects/mem_obj}.c \
+		qcbor/src/{UsefulBuf,ieee754,qcbor_encode,qcbor_decode,qcbor_err_to_str}.c; do
+		gcc -std=gnu11 -D_GNU_SOURCE -O2 "${deps[@]}" -c "$f" -o "out/$(basename "$f").o"
+		objects+=("out/$(basename "$f").o")
+	done
+	local cc=(gcc -std=gnu11 -Wall -Wextra -Werror -O2 -static -pthread)
+	"${cc[@]}" -DG3S_QTEE "${deps[@]}" $src/g3s/g3s-worker.c "${objects[@]}" -lm -o out/g3s-qtee-worker
+	"${cc[@]}" -Wno-unused-function -I$src/goodix "${deps[@]}" $src/gatekeeper/qseecom-secure-storage.c \
+		$src/goodix/secure-storage.c -o out/qseecom-secure-storage
+}
+
+check() {
+	gcc -std=gnu11 -Wall -Wextra -Werror -DG3S_QTEE services/fingerprint/g3s/test-packets.c -o out/test-packets
+	out/test-packets
+}
+
+package() {
+	local src=services/fingerprint
+	install -Dm755 out/g3s-qtee-worker -t "$pkgdir/usr/lib/phonewave-fingerprint"
+	install -Dm755 out/qseecom-secure-storage -t "$pkgdir/usr/lib/fingerprint-spacewar"
+	install -Dm644 $src/g3s/system/g3s-qtee-resident.service -t "$pkgdir/usr/lib/systemd/system"
+	install -d "$pkgdir/usr/lib/phonewave/tail-units" "$pkgdir/usr/lib/systemd/system/qseecom-secure-storage.service.d"
+	grep 'Worker=g3s-qtee' $src/tail-units > "$pkgdir/usr/lib/phonewave/tail-units/fingerprint-spacewar"
+	cat > "$pkgdir/usr/lib/systemd/system/qseecom-secure-storage.service.d/50-spacewar.conf" <<'EOT'
+# Takes turns with the fingerprint worker on the TEE's file service, so it runs
+# only while a PIN request needs it and may start as often as PINs are tried.
+[Unit]
+StopWhenUnneeded=yes
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=
+ExecStart=/usr/lib/fingerprint-spacewar/qseecom-secure-storage
+EOT
+	chmod 644 "$pkgdir/usr/lib/systemd/system/qseecom-secure-storage.service.d/50-spacewar.conf"
+}

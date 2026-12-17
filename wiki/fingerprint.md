@@ -311,7 +311,7 @@ Built and tested from `~/build` on the phone, **not installed**. `patches-phonew
 For these checks the storage service ran with `persist` mounted read-only, so nothing in secure storage changed.
 
 - **Not tested yet**: enrolling through the worker, the installed units, Denial's light request.
-- Settings for the boot image tail wait in `device/spacewar/fingerprint/tail-staged/`.
+- Settings for the boot image tail wait in `device/spacewar/tail/` (since boot-fp5).
 
 
 ### Touches through the worker (2026-12-17, `fp-worker-test.py`)
@@ -334,3 +334,21 @@ For these checks the storage service ran with `persist` mounted read-only, so no
   0.99976 (4094). Its last point, 1018 nits at 1.0 (4095), is another mode and not used.
 - alpha = 255 * (1 - (nits(b) / 672)^(1/2.2)). 23 points; interpolating between them is at most 2.7 % off in brightness.
 - **Calculated, not yet seen on the panel**: how even the dimming looks has to be judged by eye once Denial uses it.
+
+## Install, prepared (2026-12-17): nothing installed or flashed yet
+
+- `vault/spacewar/boot-history/boot-fp5.img`, sha256 `cc45a6bc08c2...`: kernel, ramdisk and header identical to boot-fp4; the
+  tail gains only `fingerprint/sensor.conf`, `denial/fingerprint.json` and `firmware/goodix/goodixfp64.elf`.
+  Way back: `boot-fp4.img` (`473e29db1f32...`).
+- Package `device/spacewar/pkgs/fingerprint-spacewar`, built on the phone with `tools/build-fingerprint-pkg.sh`. Adds files
+  only (worker, its unit, a drop-in for `qseecom-secure-storage`); `pacman -R` undoes it.
+- **Do not just turn on `qseecom-gatekeeper.socket`.** Denial prefers it at once, but `~/.local/state/denial/lock-pin` holds
+  the software provider's handle and Denial does not convert such a record: the hardware worker refuses it (ESTALE) and
+  every PIN fails. The switch must back up the record, write one with the secure ID and handle from
+  `/var/lib/qseecom-gatekeeper/enrollment`, start the socket, test with `deniald --lock-pin` (`check`), and undo all of
+  it if the answer is not `confirmed`.
+- Turn the socket on with `systemctl enable`, not `gatekeeper=qseecom` in the tail, so that going back to an older boot image
+  cannot separate the PIN service from its record.
+- Order: package, boot-fp5 and reboot, check the session and fprintd, PIN switch, enroll in Settings.
+- **Still to write**: the PIN switch/undo script and the install steps.
+
