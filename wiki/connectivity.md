@@ -65,4 +65,10 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
   buffer` and kept nothing: the memory comes back with flipped bits (an earlier log was readable but garbled). The node also has no
   `record-size`, so there is no place for a panic dump, and `ecc: 0`. For the next kernel (patch 0017): add `record-size` and `ecc-size`.
   Until then, stream the kernel log to the PC over USB when provoking the recording crash.
+- **KDE Connect paired but "not reachable" after the restart**: only searches from the LAN got in. Android's own broadcasts stayed on
+  `dlh1000`, and neither side searches again by itself. `droidloom-lan` now also sends Android's UDP broadcasts to the Wi-Fi's broadcast
+  address (`bc_forwarding` on `all` and `dlh1000`; off again with `down`), and the NetworkManager dispatcher script `50-droidloom-lan`
+  refreshes it when Wi-Fi changes. Tested: a broadcast from Android's network arrives at the PC; both are reachable again.
+  Left: at boot Android is up before Wi-Fi (about 25 s against 40 s), so an app's first search is lost, and Android does not see
+  Wi-Fi networks change. Opening KDE Connect searches again.
 

@@ -8,6 +8,8 @@
 # Ports a Linux program listens on when `up` runs stay Linux's, and SSH, DHCP
 # and mDNS always. Android's debugging port 5555 is never opened.
 # DroidLoom makes its table anew at each start: run `up` again then.
+# Android's own broadcasts go out to the Wi-Fi network's broadcast address, so
+# apps can search too; run `up` again when that network changes.
 # Wi-Fi only, IPv4 only. Multicast discovery (mDNS, SSDP) is not passed on.
 set -eu
 wifi=${WIFI:-wld0} uid=${DROIDLOOM_UID:-1000}
@@ -15,6 +17,7 @@ android=10.177.0.2 table=droidloom_u$uid own=spacewar_droidloom_lan tag=spacewar
 
 remove() {
 	nft destroy table ip $own
+	sysctl -qw net.ipv4.conf.all.bc_forwarding=0 2>/dev/null || true
 	nft -a list chain inet "$table" forward 2>/dev/null | sed -n "s/.*\"$tag\".*# handle \([0-9]*\)\$/\1/p" |
 		while read -r h; do nft delete rule inet "$table" forward handle "$h"; done
 }
@@ -37,21 +40,31 @@ up)
 	done
 	tcp=$(ports tcp 22 5555) udp=$(ports udp 67 68 5353 5355)
 	remove
+	lan=$(ip -4 -o addr show dev "$wifi" scope global 2>/dev/null | sed -n 's/.* brd \([0-9.]*\) .*/\1/p' | head -1)
+	out_mark= out_nat=
+	if [ -n "$lan" ]; then
+		# Linux forwards to a broadcast address only where both are set.
+		sysctl -qw net.ipv4.conf.all.bc_forwarding=1 "net.ipv4.conf.dlh$uid.bc_forwarding=1"
+		out_mark="iifname \"dlh$uid\" meta pkttype broadcast udp dport != { 67, 68 } counter meta pkttype set host"
+		out_nat="iifname \"dlh$uid\" fib daddr type broadcast udp dport != { 67, 68 } counter dnat to $lan"
+	fi
 	nft -f - <<EOT
 table ip $own {
 	chain lan_broadcast {
 		type filter hook prerouting priority mangle; policy accept;
 		iifname "$wifi" meta pkttype broadcast udp dport != { $udp } counter meta pkttype set host
+		$out_mark
 	}
 	chain lan_to_android {
 		type nat hook prerouting priority dstnat; policy accept;
 		iifname "$wifi" fib daddr type { local, broadcast } udp dport != { $udp } counter dnat to $android
 		iifname "$wifi" fib daddr type local tcp dport != { $tcp } counter dnat to $android
+		$out_nat
 	}
 }
 insert rule inet $table forward iifname "$wifi" oifname "dlh$uid" ip daddr $android ct status dnat tcp dport != 5555 counter accept comment "$tag"
 insert rule inet $table forward iifname "$wifi" oifname "dlh$uid" ip daddr $android ct status dnat meta l4proto udp counter accept comment "$tag"
 EOT
-	echo "Linux keeps tcp $tcp; udp $udp" ;;
-*) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
+	echo "Linux keeps tcp $tcp; udp $udp; searches go to ${lan:-nowhere, no Wi-Fi yet}" ;;
+*) sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2 ;;
 esac

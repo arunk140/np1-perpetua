@@ -1,0 +1,5 @@
+#!/bin/sh
+# NetworkManager dispatcher: the Wi-Fi network changed, so its broadcast
+# address may have. Install in /etc/NetworkManager/dispatcher.d/.
+[ "$1" = wld0 ] || exit 0
+case $2 in up|dhcp4-change|down) systemctl --no-block try-restart droidloom-lan.service ;; esac
