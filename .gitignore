@@ -7,3 +7,4 @@ phonewave
 /stock/
 .tools
 vault
+*.log
