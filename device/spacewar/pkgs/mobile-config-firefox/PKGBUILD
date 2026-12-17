@@ -1,0 +1,27 @@
+# postmarketOS's mobile-config-firefox, for Firefox on Denial (not packaged in
+# Arch Linux ARM). Pinned to upstream commit 84913a3 (2026-10-16). Installs the
+# same files as its Makefile's native mode, without needing make.
+pkgname=mobile-config-firefox
+_commit=84913a3
+pkgver=0.0.0.r20261016.84913a3
+pkgrel=1
+pkgdesc="Mobile and touch friendly configuration for Firefox (postmarketOS)"
+arch=(any)
+url="https://gitlab.postmarketos.org/postmarketOS/mobile-config-firefox"
+license=(MPL-2.0)
+depends=(firefox)
+source=("$pkgname-$_commit.tar.gz::$url/-/archive/$_commit/$pkgname-$_commit.tar.gz")
+sha256sums=('d8692fe4c39243463c8b266d78caa067a0767bc2cb966e64cb85d74d96855b67')
+
+package() {
+	cd "$pkgname-$_commit"
+	local ff=/usr/lib/firefox mcf=/usr/lib/mobile-config-firefox
+	install -Dm644 src/policies.json "$pkgdir$ff/distribution/policies.json"
+	install -Dm644 src/mobile-config-prefs.js "$pkgdir$ff/defaults/pref/mobile-config-prefs.js"
+	install -Dm644 src/mobile-config-autoconfig.js "$pkgdir$ff/mobile-config-autoconfig.js"
+	install -d "$pkgdir$mcf"
+	cp -r src/modules/* "$pkgdir$mcf/"
+	cp -r src/themes "$pkgdir$mcf/"
+	install -Dm644 eco.nura.mobile_config_firefox.metainfo.xml \
+		"$pkgdir/usr/share/metainfo/eco.nura.mobile_config_firefox.metainfo.xml"
+}

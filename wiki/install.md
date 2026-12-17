@@ -80,5 +80,10 @@ Server = https://packages.denialwm.org/phone/$arch
 ## 9. Apps
 
 No app store: Arch Linux ARM's repos through `pacman` ([core] [extra] [alarm] [aur] in pacman.conf).
-Firefox 162.0.1 installed 2026-12-17 (`sudo pacman -S firefox`); runs on Wayland with the desktop layout
-(postmarketOS's `mobile-config-firefox` is not packaged here). Chromium and Epiphany are in [extra] too.
+Firefox 162.0.1 installed 2026-12-17 (`sudo pacman -S firefox`), with postmarketOS's
+`mobile-config-firefox` for a phone layout. That is not in Arch Linux ARM's repos: our own recipe,
+`device/spacewar/pkgs/mobile-config-firefox/PKGBUILD`, pinned to upstream commit 84913a3, built on the
+phone with `makepkg` (needs `fakeroot`, installed) and installed with `pacman -U`. It adds files only
+(`/usr/lib/firefox/{distribution/policies.json,defaults/pref/mobile-config-prefs.js,mobile-config-autoconfig.js}`,
+`/usr/lib/mobile-config-firefox/`); `pacman -R mobile-config-firefox` removes it. Firefox must restart to
+pick it up. Chromium and Epiphany are in [extra] too.
