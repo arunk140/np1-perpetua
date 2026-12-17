@@ -1,0 +1,50 @@
+From ffdb371a21a7da67e43275e3ceb80bd6263644d2 Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 12:07:04 +0530
+Subject: [PATCH 5/5] arm64: dts: qcom: sm7325-nothing-spacewar: load the DSPs
+ from the modem partition
+
+Point ADSP, CDSP, modem and WPSS at the .mdt files of the stock modem
+partition, which the early userspace binds under dsp/ (Phonewave's
+stock-firmware), as the Nothing Phone (2) does. The zap shader, IPA and
+Venus firmware stay single .mbn files in the boot image's tail.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts | 8 ++++----
+ 1 file changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+index 0f3137ef8..87e8c9ba3 100644
+--- a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
++++ b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+@@ -1271,22 +1271,22 @@ &qupv3_id_1 {
+ };
+ 
+ &remoteproc_adsp {
+-	firmware-name = "qcom/sm7325/nothing/spacewar/adsp.mbn";
++	firmware-name = "qcom/sm7325/nothing/spacewar/dsp/adsp.mdt";
+ 	status = "okay";
+ };
+ 
+ &remoteproc_cdsp {
+-	firmware-name = "qcom/sm7325/nothing/spacewar/cdsp.mbn";
++	firmware-name = "qcom/sm7325/nothing/spacewar/dsp/cdsp.mdt";
+ 	status = "okay";
+ };
+ 
+ &remoteproc_mpss {
+-	firmware-name = "qcom/sm7325/nothing/spacewar/modem.mbn";
++	firmware-name = "qcom/sm7325/nothing/spacewar/dsp/modem.mdt";
+ 	status = "okay";
+ };
+ 
+ &remoteproc_wpss {
+-	firmware-name = "qcom/sm7325/nothing/spacewar/wpss.mbn";
++	firmware-name = "qcom/sm7325/nothing/spacewar/dsp/wpss.mdt";
+ 	status = "okay";
+ };
+ 
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
 From 8c0038f22404b1a610dc0e97bc9a02373b808c8f Mon Sep 17 00:00:00 2001
 From: Arun Khanchandani <arunk140@gmail.com>
 Date: Thu, 17 Dec 2026 11:58:56 +0530
-Subject: [PATCH 4/4] drm/panel: visionox-rm692e5: the decoder follows DSC
+Subject: [PATCH 4/5] drm/panel: visionox-rm692e5: the decoder follows DSC
  Table E-5
 
 At 10 bpc and 8 bpp the DSI host programs range_max_qp[0] = 8 unless the
