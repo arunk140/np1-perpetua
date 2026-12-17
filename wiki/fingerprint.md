@@ -28,8 +28,8 @@ Started 2026-12-17.
 2. `goodix-probe` built on the phone (`~/build/gfout`, gcc from pacman; pinned quic-teec/QCBOR/minkipc
    cloned by `build.py`). The assembled `goodixfp64.elf` stays on the phone/host, never in git.
 3. boot-fp1 on boot_b: `tee-fp` binds, `/dev/tee_fp`. QTEE accepts `registerLegacy` and opens
-   `IQSEEComCompatAppLoader`; `goodixfp64` **loads and runs**. On this QTEE `lookup` of an app that is not
-   loaded answers service error **2** (nx809j: 23).
+   `IQSEEComCompatAppLoader`; `goodixfp64` **loads and runs**. On this QTEE `lookup` answers service error
+   **2**, which is "unsupported request" (`QCOMTEE_MSG_ERROR_INVALID`), not "not loaded" (nx809j: 23).
 4. The request envelope differs from nx809j's. Stock `goodix::CaEntry::sendCommand` (libgf_hal 0x2c4ec),
    one 64-byte block used for request and response through `QSEECom_send_modified_cmd` (32-bit):
    `+0x00` buffer address (patched by QSEECom), `+0x04` command size, `+0x08` counter, `+0x10` time-of-day ms,
@@ -124,15 +124,30 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 (0x20e/0x20f) if TA major <= 4 and TA minor = 0. It also sends a 24-byte SET_VERSION at startup (not decoded).
 
 - phonewave's `gatekeeper/gatekeeper-qseecom.c` (vili) already has this enroll/verify codec with the same labels, but
-  talks to `/dev/qseecom_app`, which we don't have. Plan: that codec over `goodix/gatekeeper-qcomtee.c`'s connection,
-  plus the HMAC sharing step, which vili's backend does not do.
+  talks to `/dev/qseecom_app`, which we don't have. ~~Plan: that codec over qcomtee.~~ Superseded, see "QSEECom route" below.
+  vili's backend does not do the HMAC sharing step; whether we need it is not known yet.
 - `device/spacewar/fingerprint/km41-probe.c`: sends only GET_VERSION and GET_HMAC_SHARING_PARAMS. No PIN, no key
   agreement, no storage. Built on the phone at `~/build/km41-probe`. Needs root.
-  - Run 1 (2026-12-17): register and compat loader succeed; `lookup keymaster64` → service **2** (not loaded under
-    that name). ABL starts the app as `keymaster`, and stock `libkeymasterdeviceutils` tries `keymaster64`, then
-    `keymaster`. The probe now tries both; run 2 pending.
+  - Run 1 and 2 (2026-12-17): register and compat loader succeed; `lookup keymaster64` and `lookup keymaster` both
+    → service **2**. That is "unsupported request", so this QTEE (TZ.XF.5.11) has no lookup over qcomtee, and the
+    runs say nothing about whether the app is loaded. ABL starts it as `keymaster`.
   - `/proc/cmdline` cannot show whether ABL started it (`androidboot.keymaster=1`): our boot replaces ABL's bootargs.
 - A PIN enroll needs the storage service with `persist` mounted writable, and commits to **RPMB**, which cannot be
   restored from a backup. `vault/spacewar/backup/parts/persist.img` passes its SHA-256 check.
 - SSH: the installed system's host key is `SHA256:11fx4AU8lVA52c5EL13UjDnVOjS8sIVUkQiSM48zYRE` (ed25519); the key
   saved at 11:46 was the rescue's.
+
+## QSEECom route (2026-12-17)
+
+- `CONFIG_QCOM_QSEECOM_APP` (already in Perpetua, "keymaster64 on QTEE 5.x") gives `/dev/qseecom_app`. It was off in
+  our build. boot-fp2 already logs `qseecom: found qseecom with version 0x1402000`.
+- With it, phonewave's installed `qseecom-gatekeeper-worker` and `qseecom-secure-storage` (vili) should fit as they are.
+- `device/spacewar/fingerprint/km41-qseecom-probe.c`: the same two read-only queries over `/dev/qseecom_app`; built at
+  `~/build/km41-qseecom-probe`.
+- Roll back: `boot_b` before this change is `vault/spacewar/boot-history/boot-fp2.img` (`003f118e...`, read back and
+  matched).
+- Patch 0015 turns the option on (module). Built 2026-12-17 as `boot-fp3.img` (`9afac758...`); the `.config` differs
+  from boot-fp2 in that option only. **Not flashed yet.**
+- The lock PIN made by `first-user` is in phonewave's *software* provider (`/run/gatekeeper/software.sock`). The sensor
+  app cannot accept its tokens: it needs a PIN enrolled in the TEE's Gatekeeper. Denial prefers the hardware
+  provider's socket when both exist, so check the lock screen before enabling it.

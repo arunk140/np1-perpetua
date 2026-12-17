@@ -1,0 +1,26 @@
+From 0b023714946648a2fc11466c3dd47dec74f1b198 Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 14:41:06 +0530
+Subject: [PATCH] devices: spacewar: enable the QSEECOM userspace bridge
+
+keymaster64 (Gatekeeper) is a legacy QSEECOM application on this phone's
+QTEE 5.11 and cannot be looked up over qcomtee.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ devices/spacewar/kernel.config | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/devices/spacewar/kernel.config b/devices/spacewar/kernel.config
+index 0633b64fc..25380e317 100644
+--- a/devices/spacewar/kernel.config
++++ b/devices/spacewar/kernel.config
+@@ -30,3 +30,5 @@ CONFIG_VIDEO_S5KJN1=m
+ CONFIG_TEE_FP=m
+ # goodixfp64 takes its QSEECom buffer address as 32 bits
+ CONFIG_QCOMTEE_SHM_BELOW_4G=y
++# keymaster64 (Gatekeeper) is a legacy QSEECOM app on this QTEE 5.11
++CONFIG_QCOM_QSEECOM_APP=m
+-- 
+2.56.1
+
