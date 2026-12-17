@@ -30,7 +30,8 @@
 
 ## Microphones
 
-Working since `boot-mic3.img` (sha256 c03d15f2…), kernel patches 0008 and 0009.
+Working since `boot-mic3.img` (sha256 c03d15f2…), kernel patches 0008 and 0009; the third mic since
+`boot-mic4.img` (sha256 95158aa6…), patch 0010.
 
 - **0009 (DT):** WCD9385 (reset GPIO 83; L18B rxtx/io, L17B buck, BOB mic bias at stock's
   2.75/2.70/2.75/2.75 V; no us-euro switch, because qcard's GPIO 81 is our touch interrupt), the
@@ -49,13 +50,18 @@ Which mic is which (tone on one speaker, level at each input):
 | AMIC1 (ADC1) | −31 dB | −45 dB | bottom (stock's handset mic) |
 | AMIC3 (ADC2, INP3) | −38 dB | −25 dB | top |
 | AMIC2 | silent | silent | headset input, no jack |
-| AMIC4/5 (ADC3/4) | no tone | no tone | **broken**: TX master port 2 (data lane 1) |
+| AMIC5 (ADC4, INP5) | −35 dB | −22 dB | second top mic (stock pairs it with AMIC1 for calls) |
+| AMIC4 (ADC3, INP4/INP6) | silent | silent | not wired |
 
-UCM: `Mic1` (bottom, default) and `Mic2` (top) in `HiFi.conf`, both on DEC0. PipeWire shows
+UCM: `Mic1` (bottom, default), `Mic2` (top) and `Mic3` (second top) in `HiFi.conf`, all on DEC0.
+
+ADC3/ADC4 reach the TX macro on the second SoundWire port (lane 1, as stock's `lahaina-port-config.h`).
+Mainline drives this LPASS v9.4 TX macro with v9 data, so they arrive on the mux inputs it names
+`SWR_DMIC0`/`SWR_DMIC1` (stock: `SWR_MIC4`/`SWR_MIC5`); the DT routes `ADC3_OUTPUT`/`ADC4_OUTPUT` there. PipeWire shows
 "Built-in Audio Bottom microphone" with the top mic as a second port.
 
 Still open:
-- ADC3/ADC4 deliver no signal. Stock pairs AMIC5 with AMIC1 for the handset.
+- Selecting `SWR_DMIC0/1` logged once `tx_macro … ASoC error (-16)` on register 0xc0 (written while the macro was runtime-suspended); capture works.
 - The RX SoundWire bus logs `clock stop deprepare wait failed:-110` every few seconds (harmless so far).
 - Headset detection (MBHC) runs on a phone without a jack; its interrupt fires once at boot and the TX slave stays in Alert.
 - [PR #37](https://github.com/sc7280-mainline/linux/pull/37) (q6afe channel mask) is needed only to record on decimators other than DEC0, as stock does with DEC1/DEC2.

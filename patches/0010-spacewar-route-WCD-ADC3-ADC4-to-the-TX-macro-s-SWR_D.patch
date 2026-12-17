@@ -1,0 +1,39 @@
+From a12e54d37df5e517980ca9ab76fa38dc9cf39638 Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 13:41:29 +0530
+Subject: [PATCH] spacewar: route WCD ADC3/ADC4 to the TX macro's SWR_DMIC0/1
+ inputs
+
+The TX macro is LPASS v9.4 but driven with v9 data: the WCD9385's second
+TX port (ADC3/ADC4) arrives on the mux inputs v9 names SWR_DMIC0/1, as
+stock's SWR_MIC4/5. AMIC5 on ADC4 is the second top microphone; AMIC4 is
+not wired.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+index 79c5d0910..1300b5936 100644
+--- a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
++++ b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+@@ -1456,8 +1456,13 @@ &sound {
+ 			"AMIC5", "MIC BIAS4",
+ 			"TX SWR_ADC0", "ADC1_OUTPUT",
+ 			"TX SWR_ADC1", "ADC2_OUTPUT",
+-			"TX SWR_ADC2", "ADC3_OUTPUT",
+-			"TX SWR_ADC3", "ADC4_OUTPUT";
++			/*
++			 * This TX macro is LPASS v9.4 but driven as v9: the
++			 * WCD's second TX port (ADC3/ADC4) arrives on what the
++			 * v9 mux calls SWR_DMIC0/1 (stock: SWR_MIC4/5).
++			 */
++			"TX SWR_DMIC0", "ADC3_OUTPUT",
++			"TX SWR_DMIC1", "ADC4_OUTPUT";
+ 
+ 	pinctrl-0 = <&mi2s0_sclk>, <&mi2s0_ws>, <&mi2s0_data0>, <&mi2s0_data1>;
+ 	pinctrl-names = "default";
+-- 
+2.56.1
+
