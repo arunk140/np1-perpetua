@@ -368,3 +368,11 @@ Checked 2026-12-17: `test-pin-switch.py` on the PC (the switch, undo, and eight 
 `check` (software, `confirmed`), and the generator with the new tail: no units without the package, only
 `g3s-qtee-resident.service` with it; no file conflicts. Not run on the phone yet: the TEE check through systemd, the switch.
 
+### Installed (2026-12-17): package and boot-fp5
+
+- Steps 1 to 3 done with the owner's OK. `boot_b` is boot-fp5 (`cc45a6bc08c2...`, read back); software PIN `confirmed` after the restart.
+- The worker did not start at boot: `phonewave-fingerprint-calibration` ran before udev had named `persist`, failed, and took
+  the worker with it. Package release 2 orders it after the partition's device unit. Started by hand since: session ready in
+  2.0 s, fprintd active. **Not yet proven across a restart.**
+- The hardware PIN socket is still off. Next: step 4, the PIN switch (needs the owner's OK).
+

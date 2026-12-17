@@ -5,7 +5,7 @@
 # services/fingerprint of the phonewave branch `spacewar`.
 pkgname=fingerprint-spacewar
 pkgver=1
-pkgrel=1
+pkgrel=2
 pkgdesc="Goodix G3s fingerprint worker for the Nothing Phone (1)"
 arch=(aarch64)
 license=(LGPL-2.1-or-later)
@@ -64,4 +64,13 @@ ExecStart=
 ExecStart=/usr/lib/fingerprint-spacewar/qseecom-secure-storage
 EOT
 	chmod 644 "$pkgdir/usr/lib/systemd/system/qseecom-secure-storage.service.d/50-spacewar.conf"
+	install -d "$pkgdir/usr/lib/systemd/system/phonewave-fingerprint-calibration.service.d"
+	cat > "$pkgdir/usr/lib/systemd/system/phonewave-fingerprint-calibration.service.d/50-spacewar.conf" <<'EOT'
+# The resident worker asks for this early in the boot, before udev has named
+# the partitions.
+[Unit]
+Wants=dev-disk-by\x2dpartlabel-persist.device
+After=dev-disk-by\x2dpartlabel-persist.device
+EOT
+	chmod 644 "$pkgdir/usr/lib/systemd/system/phonewave-fingerprint-calibration.service.d/50-spacewar.conf"
 }

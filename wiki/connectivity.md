@@ -45,3 +45,19 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
 - **Charging was not fast**: 1.2-1.4 A at 4.33 V into the battery, 5.2-6.1 W, at 82-84 %, 26-27 °C (17:57-18:05). What the
   charger offered was not logged. `device/spacewar/charge-log.sh` records it; use it with the 33 W/PD charger below 50 %.
 
+### Follow-up, same day
+
+- **Android reachable from Wi-Fi, for every app**: `device/spacewar/droidloom-lan/droidloom-lan up` sends new TCP/UDP and
+  broadcasts from `wld0` to Android, except ports Linux listens on when it runs, SSH, DHCP, mDNS, and Android's debugging
+  port 5555. Works: the PC lists "Nothing Phone 1" in KDE Connect, the owner's phone finds devices; 22 still reaches Linux and
+  5555 is closed. Running as a test: gone when Android or the phone restarts. `droidloom-lan.service` (not installed, not tested)
+  would make it permanent. It opens every port Android listens on to anyone on the same Wi-Fi. IPv4 only.
+  Multicast discovery (casting, some printers) is not passed on. The kernel lacks `NFT_SOCKET`; with it, "Linux's own ports
+  first" could be checked per packet instead of listed once.
+- The recording crash: the owner saw the screen freeze, then go blank, which fits a hang.
+- **Camera hole over the clock.** Denial has no notion of a cutout (also not in its latest source). Hole, from LineageOS's
+  overlay for this phone: x 89-142 px, y 42-95 px, from the top left in portrait. Denial puts the clock 20 logical px from the left
+  (`_StatusGeometry.collapsedHorizontalInset` in `plugins/denial_desktop/.../shade/status_bar.dart`), used for both ends and by the
+  slide into the shade. Fix: a separate start inset that ends past 142 px, in portrait only. Needs a patched Denial shell
+  (`libapp.so`) build.
+

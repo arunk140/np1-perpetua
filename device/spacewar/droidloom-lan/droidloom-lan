@@ -1,0 +1,57 @@
+#!/bin/sh
+# Lets Android apps in DroidLoom be reached from the Wi-Fi network.
+#   droidloom-lan up|down|status      as root
+# DroidLoom keeps Android behind NAT and drops new connections to it. This
+# sends new TCP and UDP traffic arriving on Wi-Fi to Android, broadcasts too
+# (only a packet marked as addressed to this host is forwarded), and admits it
+# in DroidLoom's own forward chain, whose drop no other table can override.
+# Ports a Linux program listens on when `up` runs stay Linux's, and SSH, DHCP
+# and mDNS always. Android's debugging port 5555 is never opened.
+# DroidLoom makes its table anew at each start: run `up` again then.
+# Wi-Fi only, IPv4 only. Multicast discovery (mDNS, SSDP) is not passed on.
+set -eu
+wifi=${WIFI:-wld0} uid=${DROIDLOOM_UID:-1000}
+android=10.177.0.2 table=droidloom_u$uid own=spacewar_droidloom_lan tag=spacewar-droidloom-lan
+
+remove() {
+	nft destroy table ip $own
+	nft -a list chain inet "$table" forward 2>/dev/null | sed -n "s/.*\"$tag\".*# handle \([0-9]*\)\$/\1/p" |
+		while read -r h; do nft delete rule inet "$table" forward handle "$h"; done
+}
+# Ports Linux listens on beyond loopback, as an nft set: ports tcp|udp EXTRA...
+ports() {
+	kind=$1; shift
+	{ printf '%s\n' "$@"
+	  ss -Hln "--$kind" | awk '{ print $4 }' | grep -vE '^(127\.|\[::1\])' | sed 's/.*://' | grep -E '^[0-9]+$'
+	} | sort -nu | paste -sd, -
+}
+
+case ${1:-} in
+down) remove ;;
+status) nft list table ip $own && nft list chain inet "$table" forward ;;
+up)
+	n=0
+	until nft list chain inet "$table" forward >/dev/null 2>&1; do
+		n=$((n + 1)); [ $n -lt 60 ] || { echo "DroidLoom's firewall table is not there" >&2; exit 1; }
+		sleep 1
+	done
+	tcp=$(ports tcp 22 5555) udp=$(ports udp 67 68 5353 5355)
+	remove
+	nft -f - <<EOT
+table ip $own {
+	chain lan_broadcast {
+		type filter hook prerouting priority mangle; policy accept;
+		iifname "$wifi" meta pkttype broadcast udp dport != { $udp } counter meta pkttype set host
+	}
+	chain lan_to_android {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname "$wifi" fib daddr type { local, broadcast } udp dport != { $udp } counter dnat to $android
+		iifname "$wifi" fib daddr type local tcp dport != { $tcp } counter dnat to $android
+	}
+}
+insert rule inet $table forward iifname "$wifi" oifname "dlh$uid" ip daddr $android ct status dnat tcp dport != 5555 counter accept comment "$tag"
+insert rule inet $table forward iifname "$wifi" oifname "dlh$uid" ip daddr $android ct status dnat meta l4proto udp counter accept comment "$tag"
+EOT
+	echo "Linux keeps tcp $tcp; udp $udp" ;;
+*) sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

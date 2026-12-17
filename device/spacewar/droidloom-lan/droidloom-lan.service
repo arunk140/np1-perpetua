@@ -1,0 +1,17 @@
+# Starts with DroidLoom's network link, which is made anew with Android, and
+# goes with it. Install the script in /usr/local/lib/spacewar/, this in
+# /etc/systemd/system/, then: systemctl enable --now droidloom-lan.service
+[Unit]
+Description=Let Android apps be reached from Wi-Fi
+BindsTo=sys-subsystem-net-devices-dlh1000.device
+After=sys-subsystem-net-devices-dlh1000.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/spacewar/droidloom-lan up
+ExecStop=/usr/local/lib/spacewar/droidloom-lan down
+TimeoutStartSec=90
+
+[Install]
+WantedBy=sys-subsystem-net-devices-dlh1000.device
