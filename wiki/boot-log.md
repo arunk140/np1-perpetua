@@ -13,7 +13,7 @@
 ### Failed or deferred probes
 | Device | Reason | Status |
 |---|---|---|
-| `ae94000.dsi` | `Failed to get supply 'refgen'` | fixed in patch 0003 (`REGULATOR_QCOM_REFGEN=y`), not yet tested |
+| `ae94000.dsi` | `Failed to get supply 'refgen'` | **fixed** in patch 0003 (`REGULATOR_QCOM_REFGEN=y`). Confirmed on boot 2 |
 | `pmic-glink` | `failed to initialize pdr` | needs remoteprocs and firmware (adsp), plus qrtr modules. Expected |
 | `fsa4480 1-0042` | `-ENODEV` | the chip may only respond with a partner or power. Look into later |
 | `*.etm` | CoreSight, unknown reason | harmless |
@@ -22,3 +22,13 @@
 All 87 partitions except `userdata` and `super` were copied with `cat /dev/sdXN` over SSH, along with each LUN's primary and secondary GPT. Stored in `vault/spacewar/backup/` (1.9 GB, git ignores it), with `SHA256SUMS`. This includes **persist, modemst1/2, fsg, fsc, devinfo**.
 
 **Lesson:** `ssh` inside a `while read` loop eats the loop's stdin. Use `ssh -n`.
+
+## Boot 2, 2026-12-17: patches 0001–0003
+**Result: the MSM DRM display driver works.** dmesg is in `logs/boot2-dmesg.txt`.
+- `card0` is up, and `card0-DSI-1` reports **connected**. fb0 is now `msmdrmfb` (DPU hardware revision 0x70020000).
+- The GPU (Adreno 660) is bound, but `qcom/a660_sqe.fw` is missing (-2). It needs linux-firmware's `a660_sqe.fw` / `a660_gmu.bin` and the vendor's `a660_zap.mbn`.
+- Only `pmic-glink` is still deferred, which is expected until the ADSP runs.
+
+### Quirks
+- The rescue fastboot's `reboot-bootloader` (RESTART2 "bootloader") **booted Android** instead. Mainline is probably missing a reboot-mode (PON) mapping for this ABL. For now, use `adb reboot bootloader` from Android, or hold power + volume down.
+- The rescue's dropbear makes a new host key on every boot. Use `ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@10.77.71.2`.
