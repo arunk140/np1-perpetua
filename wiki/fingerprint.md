@@ -39,3 +39,16 @@ Started 2026-12-17.
    - 32-bit patch: service error 1, because qcomtee's buffers sat above 4 GiB (`0x1_202fb000`).
 5. Patch 0014: `CONFIG_QCOMTEE_SHM_BELOW_4G` (ordinary qcomtee shared memory from ZONE_DMA32 first).
    boot-fp2.img.
+6. boot-fp2 on boot_b: buffer at `0x808b2000`, 32-bit patch (`is64=0`), stock layout → the app **processes
+   commands**: status 0 at +0x1c; G3S-style target 1002 commands (wake 9/32 B, init-detect 0/28 B,
+   detect 1/76 B) answer. Detect returns `09 00 00 00 e0 00 00 00 c0 00 00 00` at packet +0x20: probably
+   chip type 9 and a 224x192 image. First real data from the sensor (2026-12-17).
+   Test-only probe edits (`STOCK_ENV`, `G3S_DETECT`) live in the phone's copy, `~/build/pw`; not committed yet.
+
+## Next
+
+- Turn the stock envelope into a proper transport option in phonewave's goodix worker (or a spacewar
+  worker combining it with the g3s packet set), and check each g3s packet size against libgf_hal.
+- Sensor init (472 B screen/SDC), algorithm init (484 B), capture, enroll/verify; factory calibration
+  from `persist` (read-only).
+- `/dev/fp_illumination` in `panel-raydium-rm692e5.c` (local high brightness under the finger).
