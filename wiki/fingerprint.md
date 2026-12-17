@@ -182,7 +182,7 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 - The probe still exits 1: unloading the app through qcomtee answers service 2. A later run loads it again without trouble.
 
 ### Still to do
-1. Light under the finger: driver done and tested (patch 0016); `dim_layer` values and the sensor position are missing.
+1. Light under the finger: driver done and tested (patch 0016); position known; `dim_layer` values are missing.
 2. The capture/enroll loop with a real finger (enrollImage 48 B, authImage 156 B), then template save and load.
 3. A spacewar worker for phonewave's helper (stock envelope + QSEECom key step), `sensor.conf`, `fingerprint.json`.
 4. Moving the lock screen to the TEE PIN (`gatekeeper=qseecom`, `secure-storage=qseecom` in the tail's `phone.conf`).
@@ -200,7 +200,10 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
   level. Backlight changes made while lit are applied afterwards. Device name `nothing,rm692e5-spacewar`.
 - Since the whole screen brightens, `fingerprint.json` needs a `dim_layer` table (as on ivan) so Denial darkens
   everything around the spot. Its values have to be made for this panel; ivan's are for a 0-2047 range, ours is 0-4095.
-- Still unknown: the sensor's position on the panel (x, y, width, height).
+- **Sensor position**: centre (540, 2170), radius 94 in panel pixels (1080x2400), so for `fingerprint.json`
+  `x` 446, `y` 2076, `width` 188, `height` 188. From LineageOS `android_device_nothing_Spacewar` (commit `02595ff`),
+  `properties/vendor.prop`: `persist.vendor.fingerprint.sensor_location=540|2170|94`. A photo of a stock phone's
+  lock screen measured by hand gives about (549, 2129), which agrees. Not yet tried against the sensor itself.
 - Image: `vault/spacewar/boot-history/boot-fp4.img`, sha256 `473e29db1f32...`. Kernel config same as fp3.
   Rollback: `boot-fp3.img` (`9afac7584f1a...`).
 - Flashed to `boot_b` 2026-12-17, readback verified, boots to `running` with no failed units.
