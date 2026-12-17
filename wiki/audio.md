@@ -27,3 +27,25 @@
 - **Microphones**: WCD9385 codec over SoundWire (LPASS TX/VA macros). Stock lists AMIC1-5 and DMICs.
 - Earpiece-only routing for calls, USB-C audio, and DisplayPort audio.
 - Real speaker protection, which would need the sense data plus an algorithm.
+
+## Microphones (in progress)
+
+Image `boot-mic1.img` (sha256 54876fe1…) adds the WCD9385 (reset GPIO 83; L18B rxtx/io, L17B buck,
+BOB mic bias at 2.75/2.70/2.75/2.75 V), the LPASS RX/TX/VA macros on `q6afecc` clocks, SoundWire
+swr0 (RX, codec@0,4) and swr1 (TX, codec@0,3), and a "WCD Capture" link on `TX_CODEC_DMA_TX_3`
+feeding MultiMedia2 (`hw:0,1`).
+
+State: both WCD SoundWire slaves enumerate and bind; the capture DAPM path powers up (ADC1, MIC
+BIAS1, TX SWR_ADC0, DEC0) and the TX macro decimator runs at 48 kHz, but every sample is exactly
+zero on all of AMIC1–5. The RX SoundWire bus logs `clock stop deprepare wait failed:-110` every few
+seconds. Still being debugged.
+
+**Do not read every `/sys/kernel/debug/regmap/*/registers`.** Unclocked MMIO regmaps raise a
+synchronous external abort and the phone locks up and reboots (2026-12-17, saved by pstore in
+`/sys/fs/pstore/console-ramoops-0`). Read only the audio regmaps (`3220000.codec-tx_macro`,
+`sdw:3:0:0217:010d:00:3-wcd938x_csr`), and only while a stream holds their clocks.
+
+## Charging note
+
+From a PC's USB port the charger negotiates SDP with a 100 mA input limit, which does not keep up
+with the screen on. Use a wall charger.
