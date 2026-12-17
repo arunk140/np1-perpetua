@@ -121,7 +121,10 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
 - But its settings (60 fps, 1 thread) are too much for this phone: about 12 s of recording gave a 16.4 s file, finished some 20 s
   after the stop. ffmpeg alone, fed through a pipe: 38 fps with 1 thread, 54 with 4; at 720x1600, 85 and 102.
 - Live with `screen-record capture --fps 30`: 1 thread finished 12 s after the stop, 4 threads 2 s after (324 frames, 185 captured).
-  So 30 fps with 4 threads is the setting to build into `screen-record` for this phone. Not done yet.
+  So 30 fps with 4 threads is the setting for this phone.
+- Built in and installed as `screen-record` 2026.12.16.r5-1.1 (`patches-phonewave/0003`, `tools/build-screen-record-pkg.sh`): used only when
+  no hardware encoder is found. `screen-record toggle` for 10 s: 10.2 s file at 30 fps, finished 2.1 s after the stop, decodes cleanly.
+  A newer stock release replaces it. Way back: `pacman -U /var/cache/pacman/pkg/screen-record-2026.12.16.r5-1-aarch64.pkg.tar.zst`.
 - With the screen off the recorder waits for it to turn on; stopping before that leaves no file.
 - Not checked: video playback in Linux and Android apps without the chip.
 - Undo: delete the file and restart. The encoder will then reset the phone again.

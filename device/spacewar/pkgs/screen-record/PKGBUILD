@@ -1,0 +1,16 @@
+# Phonewave's screen-record with software settings the Phone (1) keeps up with
+# (30 fps, four threads). Built by tools/build-screen-record-pkg.sh, which
+# cross-compiles the program first. Same name as the stock package, so it
+# replaces it and a newer stock release replaces this.
+pkgname=screen-record
+pkgver=2026.12.16.r5
+pkgrel=1.1
+pkgdesc='Records the screen through Denial, scaled on the GPU, to H.264 video'
+arch=(aarch64)
+license=(MIT)
+depends=(glibc gcc-libs mesa denial)
+options=(!strip !debug)
+
+package() {
+  install -Dm755 "$startdir/screen-record" "$pkgdir/usr/bin/screen-record"
+}

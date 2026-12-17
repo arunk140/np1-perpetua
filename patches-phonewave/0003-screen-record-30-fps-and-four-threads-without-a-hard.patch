@@ -1,0 +1,65 @@
+From fb1b23985e81fe5e16ddd18fb5906fda4a6cd690 Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 19:08:41 +0530
+Subject: [PATCH] screen-record: 30 fps and four threads without a hardware
+ encoder
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ services/screen/screen-record/src/main.rs | 21 +++++++++++++--------
+ 1 file changed, 13 insertions(+), 8 deletions(-)
+
+diff --git a/services/screen/screen-record/src/main.rs b/services/screen/screen-record/src/main.rs
+index 29a778d..e51c356 100644
+--- a/services/screen/screen-record/src/main.rs
++++ b/services/screen/screen-record/src/main.rs
+@@ -20,11 +20,14 @@ use std::path::{Path, PathBuf};
+ /// The shorter side of a recording.
+ const SIZE: u32 = 1080;
+ const FPS: u32 = 60;
++/// The rate without a hardware encoder: an SM7325 encodes 1080x2400 in
++/// software at about 50 frames a second, so 60 would fall behind for good.
++const SOFTWARE_FPS: u32 = 30;
+ /// What the hardware encoder aims at: screen text stays sharp at 1080p60.
+ const BITRATE: u32 = 20_000_000;
+ 
+-/// Without a hardware encoder, x264 at its fastest preset, which keeps
+-/// 1080p60 on one big core with room to spare.
++/// Without a hardware encoder, x264 at its fastest preset. One thread is too
++/// slow for SOFTWARE_FPS when the scheduler keeps it on the small cores.
+ const ENCODE: [&str; 10] = [
+     "-c:v",
+     "libx264",
+@@ -33,7 +36,7 @@ const ENCODE: [&str; 10] = [
+     "-crf",
+     "20",
+     "-threads",
+-    "1",
++    "4",
+     "-pix_fmt",
+     "yuv420p",
+ ];
+@@ -125,13 +128,15 @@ fn record(_lock: File, bitrate: u32) -> Result<(), Box<dyn Error>> {
+         format!("{}\n{}\n", std::process::id(), file.display()),
+     )?;
+     fs::rename(&written, &state)?;
++    let hardware = v4l2::find_h264_encoder().map(|device| capture::Hardware { device, bitrate });
+     let result = capture::run(capture::Options {
+         size: SIZE,
+-        fps: FPS,
+-        hardware: v4l2::find_h264_encoder().map(|device| capture::Hardware {
+-            device,
+-            bitrate,
+-        }),
++        fps: if hardware.is_some() {
++            FPS
++        } else {
++            SOFTWARE_FPS
++        },
++        hardware,
+         codec: ENCODE.iter().map(|arg| (*arg).to_owned()).collect(),
+         ffmpeg: vec![
+             "-movflags".into(),
+-- 
+2.56.1
+
