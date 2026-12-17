@@ -1,0 +1,14 @@
+{
+  "sensor": "goodix-g3s",
+  "output": "DSI-1",
+  "panel_name": "nothing,rm692e5-spacewar",
+  "panel_width": 1080,
+  "panel_height": 2400,
+  "x": 446,
+  "y": 2076,
+  "width": 188,
+  "height": 188,
+  "max_duration_ms": 3000,
+  "settle_ms": 150,
+  "illumination_backend": "panel_fd"
+}

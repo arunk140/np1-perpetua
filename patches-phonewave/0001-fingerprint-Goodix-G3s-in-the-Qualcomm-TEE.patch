@@ -1,0 +1,1266 @@
+From 8f9ce8f018f7f5f8d2ed24afb0d94c657de13502 Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Thu, 17 Dec 2026 15:14:00 +0530
+Subject: [PATCH] fingerprint: Goodix G3s in the Qualcomm TEE
+
+g3s-worker gets a second TEE backend, built as g3s-qtee-worker, for the
+Nothing Phone (1). The app's GPFS listener is shared with
+qseecom-secure-storage through that service's lock, and the storage service
+stops when nothing needs it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ image/recipes/fingerprint-phonewave/PKGBUILD  |  10 +-
+ services/fingerprint/README.md                |  12 +
+ services/fingerprint/g3s/g3s-packets.h        |  52 +++-
+ services/fingerprint/g3s/g3s-qtee.h           | 236 ++++++++++++++++++
+ services/fingerprint/g3s/g3s-trustonic.h      | 127 ++++++++++
+ services/fingerprint/g3s/g3s-worker.c         | 174 +++++--------
+ .../g3s/system/g3s-qtee-resident.service      |  39 +++
+ services/fingerprint/g3s/test-packets.c       |  14 +-
+ .../gatekeeper/qseecom-secure-storage.c       |  14 +-
+ .../system/qseecom-secure-storage.service     |   5 +
+ services/fingerprint/goodix/goodix-storage.h  | 101 +++++---
+ services/fingerprint/tail-units               |   1 +
+ 12 files changed, 625 insertions(+), 160 deletions(-)
+ create mode 100644 services/fingerprint/g3s/g3s-qtee.h
+ create mode 100644 services/fingerprint/g3s/g3s-trustonic.h
+ create mode 100644 services/fingerprint/g3s/system/g3s-qtee-resident.service
+
+diff --git a/image/recipes/fingerprint-phonewave/PKGBUILD b/image/recipes/fingerprint-phonewave/PKGBUILD
+index a09156b..5884419 100644
+--- a/image/recipes/fingerprint-phonewave/PKGBUILD
++++ b/image/recipes/fingerprint-phonewave/PKGBUILD
+@@ -160,6 +160,9 @@ build() {
+     "$_src/g6/g6-worker.c" -o "$out/g6-worker"
+   aarch64-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -g -static -I"$include" \
+     "$_src/g3s/g3s-worker.c" -o "$out/g3s-worker"
++  aarch64-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -g -static -pthread -DG3S_QTEE "${deps[@]}" \
++    -Iquic-teec/libqcomtee/src -Iminkipc/listeners/libfsservice/{fs,gpfs,cmn} \
++    "$_src/g3s/g3s-worker.c" "$out/libqcomtee.a" "$out/libqcbor.a" -o "$out/g3s-qtee-worker"
+   aarch64-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -g -static -pthread \
+     "$_src/g3s/trustonic-daemon.c" -o "$out/trustonic-daemon"
+   aarch64-linux-gnu-gcc -std=gnu11 -Wall -Wextra -Werror -O2 -g -static -I"$include" \
+@@ -203,11 +206,12 @@ build() {
+   done
+   "${cc[@]}" "$_src/g6/test-packets.c" -o "$tests/test-g6-packets"
+   "${cc[@]}" "$_src/g3s/test-packets.c" -o "$tests/test-g3s-packets"
++  "${cc[@]}" -DG3S_QTEE "$_src/g3s/test-packets.c" -o "$tests/test-g3s-qtee-packets"
+   "${cc[@]}" "$_src/gf3626/test-packets.c" -o "$tests/test-gf3626-packets"
+   for t in test_gatekeeper_worker test_gatekeeper_trusty test_gatekeeper_qseecom; do
+     "${cc[@]}" "$_src/gatekeeper/$t.c" -o "$tests/$t"
+   done
+-  for t in test-files test-protocol test-wire test-contact test-g6-packets test-g3s-packets test-gf3626-packets test_gatekeeper_worker test_gatekeeper_trusty test_gatekeeper_qseecom; do
++  for t in test-files test-protocol test-wire test-contact test-g6-packets test-g3s-packets test-g3s-qtee-packets test-gf3626-packets test_gatekeeper_worker test_gatekeeper_trusty test_gatekeeper_qseecom; do
+     ASAN_OPTIONS=detect_leaks=0 "$tests/$t" > /dev/null
+   done
+ }
+@@ -227,7 +231,7 @@ package_fingerprint-phonewave() {
+   local lib=$pkgdir/usr/lib/phonewave-fingerprint
+   install -Dm755 "helper-target/$TARGET/release/phonewave-fingerprint-helper" "$lib/helper"
+   install -Dm755 "$_src/uff/calibration" "$lib/calibration"
+-  install -Dm755 uff/uff-worker uff/goodix-worker uff/jiiov-worker uff/g6-worker uff/g3s-worker \
++  install -Dm755 uff/uff-worker uff/goodix-worker uff/jiiov-worker uff/g6-worker uff/g3s-worker uff/g3s-qtee-worker \
+     uff/fpc-worker uff/fpc-qtee-worker uff/gf3626-worker uff/trustonic-daemon uff/beanpod-daemon uff/presentation uff/touch \
+     uff/goodix-gatekeeper-worker uff/goodix-secure-storage uff/qseecom-gatekeeper-worker uff/qseecom-secure-storage \
+     uff/trusty-gatekeeper-worker uff/trustonic-gatekeeper-worker uff/beanpod-gatekeeper-worker -t "$lib"
+@@ -240,7 +244,7 @@ package_fingerprint-phonewave() {
+   # The G6's resident session.
+   install -Dm644 "$_src/g6/system/g6-resident.service" -t "$pkgdir/usr/lib/systemd/system"
+   # Trustonic TEE daemon and Goodix G3s resident session, for MediaTek Trustonic phones.
+-  install -Dm644 "$_src"/g3s/system/{trustonic-daemon.service,g3s-resident.service} \
++  install -Dm644 "$_src"/g3s/system/{trustonic-daemon.service,g3s-resident.service,g3s-qtee-resident.service} \
+     -t "$pkgdir/usr/lib/systemd/system"
+   # Beanpod TEE daemon and resident sessions, for MediaTek Beanpod iSEE and Qualcomm QTEE FPC devices.
+   install -Dm644 "$_src"/fpc/system/{beanpod-daemon.service,fpc-resident.service,fpc-qtee-resident.service} \
+diff --git a/services/fingerprint/README.md b/services/fingerprint/README.md
+index 0b3e0dc..a8ad114 100644
+--- a/services/fingerprint/README.md
++++ b/services/fingerprint/README.md
+@@ -11,6 +11,8 @@ each sensor family and the contact children.
+ | [`uff`](uff) | OPLUS UFF with a Goodix G7s optical sensor | `uff_gx` | `aston` |
+ | [`goodix`](goodix) | Goodix GUM5228 ultrasonic | `goodixfp64` | `nx809j` |
+ | [`jiiov`](jiiov) | JIIOV JV0307 optical | `ancapp64` | `roadstr` |
++| [`g3s`](g3s) | Goodix G3s optical, in Trustonic Kinibi | `0506...tabin` | `ivan` |
++| [`g3s`](g3s) | Goodix G3s optical, in QTEE | `goodixfp64` | `spacewar` |
+ | [`g6`](g6) | Goodix G6 optical, in Trusty | `g6.app` | `oriole` |
+ | [`fpc`](fpc) | FPC1542 side capacitive, in Beanpod iSEE TEE | `7778c03f...ta` | `pissarro` |
+ 
+@@ -78,6 +80,16 @@ and fprintd then requires the storage (`tail-units`).
+   and may start Denial's PIN-gated fingerprint session for Settings
+   (`/etc/sudoers.d/20-phone-fingerprint`).
+ 
++A QSEECOM phone (`vili`, `spacewar`) uses `qseecom-gatekeeper.socket` and
++`qseecom-secure-storage` the same way. `g3s-qtee-worker` is `g3s/g3s-worker.c`
++built for QTEE: its app keeps the encrypted prints through GPFS (listener
++0x7000), which the PIN's protected files use too and of which the TEE has
++one. Each side serves it only while it holds
++`/var/lib/qseecom-secure-storage/listener.lock`: the worker for single
++commands, the storage service while it runs. Such a phone sets
++`gatekeeper=qseecom` without `secure-storage=qseecom`, so the service runs
++only during a PIN request.
++
+ A Trusty phone (oriole) keeps the PIN in Trusty's Gatekeeper the same way:
+ its tail's `gatekeeper=trusty` turns on `trusty-gatekeeper.socket`, at the same
+ `/run/gatekeeper/worker.sock`, and `trusty-gatekeeper-worker` keeps the
+diff --git a/services/fingerprint/g3s/g3s-packets.h b/services/fingerprint/g3s/g3s-packets.h
+index d9bd9c0..a7034e9 100644
+--- a/services/fingerprint/g3s/g3s-packets.h
++++ b/services/fingerprint/g3s/g3s-packets.h
+@@ -17,12 +17,40 @@
+ #define G3S_MAX_PRINTS      5u
+ #define G3S_MAX_IDS         10u
+ 
++/* The same commands with the packet sizes of each phone's app. */
++#ifdef G3S_QTEE
++/* libgf_hal.so on the Nothing Phone (1) (spacewar / SM7325 / QTEE). */
++/* Sensor target (1002) */
++#define G3S_INIT_DET_SIZE   28u
++#define G3S_DETECT_SIZE     44u
++#define G3S_SENSOR_INIT_SZ  728u
++#define G3S_SENSOR_SCREEN   724u
++#define G3S_CAPTURE_SIZE    40u
++#define G3S_SLEEP_SIZE      28u
++#define G3S_WAKEUP_SIZE     32u
++
++/* Algo target (1001) */
++#define G3S_ALGO_INIT_SIZE  180u
++#define G3S_ENROLL_IMG_SIZE 48u
++#define G3S_AUTH_IMG_SIZE   156u
++#define G3S_AUTH_IMG_TYPE   0x58u
++#define G3S_AUTH_IMG_FID    0x30u
++
++/* FingerprintCore target (1000) */
++#define G3S_GROUP_SIZE      288u
++#define G3S_AUTH_START_SIZE 48u
++#define G3S_PREENROLL_SIZE  40u
++#define G3S_ENROLL_SIZE     108u
++#define G3S_REMOVE_SIZE     120u
++#define G3S_LIST_SIZE       112u
++#define G3S_SAVE_SIZE       36u
++#define G3S_AUTH_DONE_SIZE  48u
++#else
+ /* Sensor target (1002) */
+ #define G3S_INIT_DET_SIZE   28u
+ #define G3S_DETECT_SIZE     76u
+ #define G3S_SENSOR_INIT_SZ  472u
+ #define G3S_SENSOR_SCREEN   440u
+-#define G3S_SCREEN_SDC      1u
+ #define G3S_CAPTURE_SIZE    72u
+ #define G3S_SLEEP_SIZE      28u
+ #define G3S_WAKEUP_SIZE     32u
+@@ -38,15 +66,18 @@
+ #define G3S_AUTH_START_SIZE 72u
+ #define G3S_PREENROLL_SIZE  72u
+ #define G3S_ENROLL_SIZE     140u
+-#define G3S_ENROLL_TOKEN    0x21u
+-#define G3S_POSTENROLL_SIZE 28u
+ #define G3S_REMOVE_SIZE     152u
+ #define G3S_LIST_SIZE       144u
+-#define G3S_LIST_COUNT      0x1cu
+-#define G3S_LIST_IDS        0x48u
+-#define G3S_CANCEL_SIZE     28u
+ #define G3S_SAVE_SIZE       68u
+ #define G3S_AUTH_DONE_SIZE  80u
++#endif
++
++#define G3S_SCREEN_SDC      1u
++#define G3S_ENROLL_TOKEN    0x21u
++#define G3S_POSTENROLL_SIZE 28u
++#define G3S_CANCEL_SIZE     28u
++#define G3S_LIST_COUNT      0x1cu
++#define G3S_LIST_IDS        0x48u
+ 
+ #define G3S_DATA_PATH       "/data/vendor_de/0/fpdata"
+ 
+@@ -184,6 +215,9 @@ static inline void g3s_auth_image_packet(uint8_t *p, uint32_t retry)
+ 	g3s_header(p, 1001, 2);
+ 	g3s_put32(p + 0x1c, retry);
+ 	g3s_put32(p + 0x24, 1);
++#ifdef G3S_AUTH_IMG_TYPE
++	p[G3S_AUTH_IMG_TYPE] = 2;
++#endif
+ }
+ 
+ static inline void g3s_auth_done_packet(uint8_t *p, const uint8_t auth_reply[G3S_AUTH_IMG_SIZE])
+@@ -191,7 +225,7 @@ static inline void g3s_auth_done_packet(uint8_t *p, const uint8_t auth_reply[G3S
+ 	memset(p, 0, G3S_AUTH_DONE_SIZE);
+ 	g3s_header(p, 1000, 12);
+ 	g3s_put32(p + 0x1c, g3s_get32(auth_reply + 0x1c));
+-	g3s_put64(p + 0x20, g3s_get64(auth_reply + 0x30));
++	g3s_put64(p + 0x20, g3s_get64(auth_reply + G3S_AUTH_IMG_FID - 8));
+ 	g3s_put32(p + 0x28, g3s_get32(auth_reply + G3S_AUTH_IMG_FID));
+ }
+ 
+@@ -205,6 +239,10 @@ static inline void g3s_remove_packet(uint8_t *p, uint32_t gid, uint32_t id)
+ 
+ static inline uint32_t g3s_compare_code(int status)
+ {
++#ifdef G3S_QTEE
++	/* Like 1141 (not live), the stock library takes it as a wrong finger. */
++	if (status == 1137) return 1;
++#endif
+ 	return status == 1008 || status == 1014 || status == 1141 ? 1 : 3;
+ }
+ 
+diff --git a/services/fingerprint/g3s/g3s-qtee.h b/services/fingerprint/g3s/g3s-qtee.h
+new file mode 100644
+index 0000000..36153d0
+--- /dev/null
++++ b/services/fingerprint/g3s/g3s-qtee.h
+@@ -0,0 +1,236 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* The G3s app in the Qualcomm TEE (goodixfp64 on the Nothing Phone (1)),
++ * loaded through qcomtee's QSEECom compatibility loader. keymaster64, which
++ * wraps the key that signs auth tokens, is reached over /dev/qseecom_app.
++ *
++ * The app reads its calibration and keeps its encrypted prints through two
++ * host file services. FS (0x0a) is ours while the session lives. GPFS
++ * (0x7000) also serves Gatekeeper's protected files (qseecom-secure-storage)
++ * and the TEE has one of it, so each side serves it only while it holds
++ * G3S_FILES_LOCK. */
++#ifndef G3S_QTEE_H
++#define G3S_QTEE_H
++#include <linux/qcom_qseecom.h>
++#include <pthread.h>
++#include <stdarg.h>
++#include <sys/file.h>
++#include "qcomtee_object.h"
++#include "qcomtee_object_types.h"
++
++static struct qcomtee_param in(void *p, size_t n)
++{ return (struct qcomtee_param){ .attr = QCOMTEE_UBUF_INPUT, .ubuf = { p, n } }; }
++static struct qcomtee_param out(void *p, size_t n)
++{ return (struct qcomtee_param){ .attr = QCOMTEE_UBUF_OUTPUT, .ubuf = { p, n } }; }
++static struct qcomtee_param obj(struct qcomtee_object *p)
++{ return (struct qcomtee_param){ .attr = QCOMTEE_OBJREF_INPUT, .object = p }; }
++static struct qcomtee_param newobj(void)
++{ return (struct qcomtee_param){ .attr = QCOMTEE_OBJREF_OUTPUT }; }
++
++static int invoke(struct qcomtee_object *o, const char *name, uint32_t op,
++		  struct qcomtee_param *p, int count)
++{
++	qcomtee_result_t result = UINT32_MAX;
++	int ret = qcomtee_object_invoke(o, op, p, count, &result);
++	if (ret || result)
++		fprintf(stderr, "%s: transport=%d service=%d\n", name, ret, (int32_t)result);
++	return ret ? -1 : (int32_t)result;
++}
++
++/* Every plain name in the sensor's persist directory is calibration. */
++#define GOODIX_CALIBRATION_ALL
++#define GOODIX_TEMPLATE_ROOT G3S_DATA_PATH "/"
++#include "../goodix/goodix-storage.h"
++
++#ifndef G3S_STATE
++#define G3S_STATE       "/var/lib/phonewave-fingerprint"
++#endif
++#define G3S_TEE_NODE    "/dev/tee0"
++#define G3S_CALIBRATION G3S_STATE "/calibration"
++#define G3S_STORE       G3S_STATE "/g3s"
++#define G3S_FILES_LOCK  "/var/lib/qseecom-secure-storage/listener.lock"
++#define G3S_FILES_WAIT_MS 5000
++#define G3S_GROUP       0u
++#define G3S_PACKET_MAX  4096u
++#define G3S_KEY_SIZE    256u
++
++struct g3s_tee {
++	struct qcomtee_object *root, *env, *loader, *app, *packet;
++	struct goodix_storage storage;
++	int lock;
++	uint32_t sequence;
++};
++#define G3S_TEE_INIT { .lock = -1 }
++
++/* storage_stop cancels its thread in here. */
++static int tee_call(int fd, unsigned long op, ...)
++{
++	va_list ap;
++	va_start(ap, op);
++	void *p = va_arg(ap, void *);
++	va_end(ap);
++	int old;
++	pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, &old);
++	int ret = ioctl(fd, op, p), saved = errno;
++	pthread_setcanceltype(old, NULL);
++	errno = saved;
++	return ret;
++}
++
++/* The stock library's 32-bit envelope. Returns TA result (>=0) or -errno. */
++static int g3s_tee_call(struct g3s_tee *t, void *packet, size_t size)
++{
++	if (!t->app || !size || size > G3S_PACKET_MAX) return -EINVAL;
++	uint32_t request[16] = { 0 }, request_out[16] = { 0 }, response[16] = { 0 };
++	uint32_t offsets[4] = { 0 }, is64 = 0;
++	uint64_t ms = (uint64_t)time(NULL) * 1000;
++	void *shared = qcomtee_memory_object_addr(t->packet);
++
++	memset(shared, 0, G3S_PACKET_MAX);
++	memcpy(shared, packet, size);
++	request[1] = (uint32_t)size;
++	request[2] = ++t->sequence;
++	memcpy(request + 4, &ms, sizeof(ms));
++	struct qcomtee_param p[] = {
++		in(request, 64), in(response, 64), in(offsets, 16), in(&is64, 4),
++		out(request_out, 64), out(response, 64),
++		obj(t->packet), obj(NULL), obj(NULL), obj(NULL),
++	};
++	int ret = -EIO;
++	if (!invoke(t->app, "G3s command", 0, p, 10) && p[5].ubuf.size >= 32) {
++		memcpy(packet, shared, size);
++		uint32_t status = response[7] ? response[7] : g3s_result(packet);
++		if (status <= INT_MAX) ret = (int)status;
++		else fprintf(stderr, "G3s command status %#x\n", status);
++	}
++	explicit_bzero(shared, G3S_PACKET_MAX);
++	explicit_bzero(request_out, sizeof(request_out));
++	return ret;
++}
++
++static int g3s_tee_files(struct g3s_tee *t, bool serve)
++{
++	if (!serve) {
++		if (t->lock < 0) return 0;
++		storage_gpfs_stop(&t->storage);
++		close(t->lock);
++		t->lock = -1;
++		return 0;
++	}
++	if (t->lock >= 0) return 0;
++	int fd = open(G3S_FILES_LOCK, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
++	if (fd < 0) {
++		perror(G3S_FILES_LOCK);
++		return -errno;
++	}
++	for (int waited = 0; flock(fd, LOCK_EX | LOCK_NB); waited += 5) {
++		if (errno != EWOULDBLOCK || waited >= G3S_FILES_WAIT_MS || worker_stopping) {
++			fprintf(stderr, "G3s file service is in use\n");
++			close(fd);
++			return -EBUSY;
++		}
++		usleep(5000);
++	}
++	if (storage_gpfs_start(&t->storage, t->root, t->env)) {
++		close(fd);
++		return -EIO;
++	}
++	t->lock = fd;
++	return 0;
++}
++
++static int load_app(struct g3s_tee *t, const char *path)
++{
++	struct qcomtee_object *memory = NULL;
++	struct stat st;
++	int ret = -EIO, fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
++
++	if (fd < 0) return -errno;
++	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 64 || st.st_size > 32 * 1024 * 1024)
++		goto done;
++	size_t size = (size_t)st.st_size, offset = 0;
++	if (qcomtee_memory_object_alloc(size, t->root, &memory)) goto done;
++	uint8_t *bytes = qcomtee_memory_object_addr(memory);
++	while (offset < size) {
++		ssize_t n = read(fd, bytes + offset, size - offset);
++		if (n < 0 && errno == EINTR) continue;
++		if (n <= 0) goto done;
++		offset += (size_t)n;
++	}
++	char name[] = "goodixfp64";
++	struct qcomtee_param p[] = { in(name, sizeof(name) - 1), obj(memory), newobj() };
++	if (!memcmp(bytes, "\177ELF\002\001", 6) && !invoke(t->loader, "load goodixfp64", 0, p, 3)) {
++		t->app = p[2].object;
++		ret = 0;
++	}
++done:
++	if (memory) qcomtee_memory_object_release(memory);
++	close(fd);
++	return ret;
++}
++
++/* keymaster64 wraps its token key for the loaded app, which takes the reply
++ * as it is (CaEntry::startTap). */
++static int give_key(struct g3s_tee *t)
++{
++	uint32_t request[2] = { 0x205, 2 }, status;
++	uint8_t packet[0x1c + G3S_KEY_SIZE] = { 0 };
++	struct qcom_qseecom_lookup lookup = { .name = "keymaster64" };
++	int ret = -EIO, fd = open("/dev/qseecom_app", O_RDWR | O_CLOEXEC);
++
++	if (fd < 0) return -errno;
++	g3s_header(packet, 1000, 10);
++	if (!ioctl(fd, QCOM_QSEECOM_IOC_LOOKUP, &lookup)) {
++		struct qcom_qseecom_send send = {
++			.app_id = lookup.app_id, .req_len = sizeof(request), .rsp_len = G3S_KEY_SIZE,
++			.req_ptr = (uintptr_t)request, .rsp_ptr = (uintptr_t)(packet + 0x1c),
++		};
++		if (!ioctl(fd, QCOM_QSEECOM_IOC_SEND, &send)) {
++			memcpy(&status, packet + 0x1c, 4);
++			if (!status) ret = g3s_tee_call(t, packet, sizeof(packet));
++		}
++	}
++	close(fd);
++	explicit_bzero(packet, sizeof(packet));
++	if (ret) fprintf(stderr, "G3s token key refused: %d\n", ret);
++	return ret > 0 ? -EIO : ret;
++}
++
++static int g3s_tee_open(struct g3s_tee *t, const char *firmware)
++{
++	t->root = qcomtee_object_root_init(G3S_TEE_NODE, tee_call, NULL, NULL);
++	if (!t->root) return -EIO;
++	uint8_t credentials[] = { 0xa2, 1, 0, 3, 0x6a, 'g', '3', 's', '-', 'w', 'o', 'r', 'k', 'e', 'r' };
++	struct qcomtee_param reg[] = { in(credentials, sizeof(credentials)), newobj() };
++	if (invoke(t->root, "register with the TEE", 1, reg, 2)) return -EIO;
++	t->env = reg[1].object;
++	uint32_t id = 122;
++	struct qcomtee_param find[] = { in(&id, 4), newobj() };
++	if (invoke(t->env, "open the app loader", 0, find, 2)) return -EIO;
++	t->loader = find[1].object;
++	if (qcomtee_memory_object_alloc(G3S_PACKET_MAX, t->root, &t->packet)) return -ENOMEM;
++	if (storage_start(&t->storage, t->root, t->env, G3S_CALIBRATION, G3S_STORE, false)) return -EIO;
++	int ret = load_app(t, firmware);
++	return ret ? ret : give_key(t);
++}
++
++static bool g3s_tee_ready(const struct g3s_tee *t) { return t->app; }
++
++static void g3s_tee_close(struct g3s_tee *t)
++{
++	if (t->app) {
++		invoke(t->app, "unload goodixfp64", 2, NULL, 0);
++		qcomtee_object_refs_dec(t->app);
++	}
++	/* Unload the app before unregistering the file services it uses. */
++	g3s_tee_files(t, false);
++	storage_stop(&t->storage);
++	if (t->packet) {
++		explicit_bzero(qcomtee_memory_object_addr(t->packet), G3S_PACKET_MAX);
++		qcomtee_memory_object_release(t->packet);
++	}
++	if (t->loader) qcomtee_object_refs_dec(t->loader);
++	if (t->env) qcomtee_object_refs_dec(t->env);
++	if (t->root) qcomtee_object_refs_dec(t->root);
++	*t = (struct g3s_tee)G3S_TEE_INIT;
++}
++#endif
+diff --git a/services/fingerprint/g3s/g3s-trustonic.h b/services/fingerprint/g3s/g3s-trustonic.h
+new file mode 100644
+index 0000000..e13eb36
+--- /dev/null
++++ b/services/fingerprint/g3s/g3s-trustonic.h
+@@ -0,0 +1,127 @@
++/* SPDX-License-Identifier: LGPL-2.1-or-later */
++/* The G3s app in Trustonic Kinibi 500a: one GP session through
++ * /dev/mobicore-user. The factory calibration goes with the first command. */
++#ifndef G3S_TRUSTONIC_H
++#define G3S_TRUSTONIC_H
++#include "trustonic/mc_user.h"
++
++#define G3S_TEE_NODE    "/dev/mobicore-user"
++#define G3S_GROUP       GOODIX_NATIVE_GROUP
++#define G3S_CALIBRATION "/var/lib/phonewave-fingerprint/calibration/cali_data.so"
++
++struct g3s_tee {
++	int mc;
++	uint32_t sid;
++	uint8_t *persist_buf;
++	size_t persist_len;
++	bool persist_pending, session;
++};
++#define G3S_TEE_INIT { .mc = -1 }
++
++/* One GP invoke to the 0506 Goodix G3s TA. Returns TA result (>=0) or -errno. */
++static int g3s_tee_call(struct g3s_tee *t, void *packet, size_t size)
++{
++	struct mc_ioctl_gp_invoke_command inv = { 0 };
++
++	inv.session_id = t->sid;
++	inv.command_id = 1;
++	inv.operation.param_types = 0x3737; /* MEMREF_INOUT, VAL_INOUT, MEMREF_INOUT, VAL_INOUT */
++	inv.operation.params[0].tmpref.buffer = (uint64_t)(uintptr_t)packet;
++	inv.operation.params[0].tmpref.size = size;
++	inv.operation.params[2].tmpref.buffer = (uint64_t)(uintptr_t)t->persist_buf;
++	inv.operation.params[2].tmpref.size = t->persist_pending ? t->persist_len : G3S_PERSIST_BUF;
++	inv.operation.params[3].value.b = t->persist_pending ? 1u : 0u;
++	t->persist_pending = false;
++
++	if (ioctl(t->mc, MC_IO_GP_INVOKE_COMMAND, &inv) < 0)
++		return -errno;
++	if (inv.ret.value != 0) {
++		fprintf(stderr, "G3s GP invoke failed: ret=0x%x origin=%u\n",
++			inv.ret.value, inv.ret.origin);
++		return -EIO;
++	}
++	return (int)g3s_result(packet);
++}
++
++static int load_calibration(struct g3s_tee *t)
++{
++	t->persist_buf = calloc(1, G3S_PERSIST_BUF);
++	if (!t->persist_buf)
++		return -ENOMEM;
++
++	int fd = open(G3S_CALIBRATION, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
++	if (fd < 0) {
++		fprintf(stderr, "G3s calibration %s unavailable: %s\n",
++			G3S_CALIBRATION, strerror(errno));
++		return -errno;
++	}
++	struct stat st;
++	if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
++	    (size_t)st.st_size > G3S_PERSIST_BUF) {
++		close(fd);
++		return -ENODATA;
++	}
++	size_t off = 0;
++	while (off < (size_t)st.st_size) {
++		ssize_t n = read(fd, t->persist_buf + off, (size_t)st.st_size - off);
++		if (n < 0 && errno == EINTR) continue;
++		if (n <= 0) { close(fd); return -EIO; }
++		off += (size_t)n;
++	}
++	close(fd);
++	t->persist_len = off;
++	t->persist_pending = true;
++	return 0;
++}
++
++/* trustonic-daemon loaded the app from the same file at boot. */
++static int g3s_tee_open(struct g3s_tee *t, const char *firmware)
++{
++	(void)firmware;
++	int ret = load_calibration(t);
++	if (ret) return ret;
++
++	t->mc = open(G3S_TEE_NODE, O_RDWR | O_CLOEXEC);
++	if (t->mc < 0) return -errno;
++
++	struct mc_ioctl_gp_initialize_context ctx = { 0 };
++	if (ioctl(t->mc, MC_IO_GP_INITIALIZE_CONTEXT, &ctx) < 0 || ctx.ret.value != 0)
++		return -EIO;
++
++	struct mc_ioctl_gp_open_session os = { 0 };
++	os.uuid.value[0] = 0x05;
++	os.uuid.value[1] = 0x06;
++	os.identity.login_type = LOGIN_PUBLIC;
++	if (ioctl(t->mc, MC_IO_GP_OPEN_SESSION, &os) < 0 || os.ret.value != 0) {
++		fprintf(stderr, "G3s GP open session failed: errno=%d ret=0x%x\n",
++			errno, os.ret.value);
++		return -EIO;
++	}
++	t->sid = os.session_id;
++	t->session = true;
++	return 0;
++}
++
++static bool g3s_tee_ready(const struct g3s_tee *t) { return t->session; }
++
++/* The app's files travel in its commands here. */
++static int g3s_tee_files(struct g3s_tee *t, bool serve)
++{
++	(void)t; (void)serve;
++	return 0;
++}
++
++static void g3s_tee_close(struct g3s_tee *t)
++{
++	if (t->session && t->mc >= 0) {
++		struct mc_ioctl_gp_close_session cs = { .session_id = t->sid };
++		ioctl(t->mc, MC_IO_GP_CLOSE_SESSION, &cs);
++	}
++	if (t->mc >= 0) close(t->mc);
++	if (t->persist_buf) {
++		explicit_bzero(t->persist_buf, G3S_PERSIST_BUF);
++		free(t->persist_buf);
++	}
++	*t = (struct g3s_tee)G3S_TEE_INIT;
++}
++#endif
+diff --git a/services/fingerprint/g3s/g3s-worker.c b/services/fingerprint/g3s/g3s-worker.c
+index 2c1de30..d9d7fb4 100644
+--- a/services/fingerprint/g3s/g3s-worker.c
++++ b/services/fingerprint/g3s/g3s-worker.c
+@@ -1,8 +1,9 @@
+ /* SPDX-License-Identifier: LGPL-2.1-or-later */
+-/* g3s-worker: Goodix G_OPTICAL_G3S optical sensor through its signed
+- * Trustonic Kinibi 500a GP trusted app (UUID 05060000-0000-0000-0000-000000000000),
+- * power/reset/IRQ through /dev/tee_fp, factory calibration read-only from
+- * /var/lib/phonewave-fingerprint/calibration/cali_data.so.
++/* g3s-worker: Goodix G_OPTICAL_G3S optical sensor through its signed trusted
++ * app, power/reset/IRQ through /dev/tee_fp, factory calibration read-only from
++ * /var/lib/phonewave-fingerprint/calibration. The app runs in Trustonic
++ * Kinibi 500a (UUID 05060000-0000-0000-0000-000000000000, g3s-trustonic.h) or,
++ * built with G3S_QTEE as g3s-qtee-worker, in the Qualcomm TEE (g3s-qtee.h).
+  *
+  * g3s-worker probe|open|list|enroll|verify|serve FIRMWARE, or delete FIRMWARE ID,
+  * speaking the Phonewave fingerprint helper's UFW1/UFF1 protocol. */
+@@ -34,26 +35,28 @@ static void resident_notify(const char *message);
+ 
+ #define GOODIX_NATIVE_GROUP 941003u
+ #include "../goodix/goodix-authorization.h"
+-#include "trustonic/mc_user.h"
+ #include "g3s-packets.h"
++#ifdef G3S_QTEE
++#include "g3s-qtee.h"
++#else
++#include "g3s-trustonic.h"
++#endif
+ 
+-#define G3S_CALIBRATION "/var/lib/phonewave-fingerprint/calibration/cali_data.so"
+ #define G3S_RUNTIME     "/run/phonewave-fingerprint"
+ #define G3S_SOCKET      G3S_RUNTIME "/worker.sock"
+ #define G3S_RESET_NEEDED 1112
+ 
+ struct g3s {
+-	int fp, mc;
+-	uint32_t sid;
+-	uint8_t *persist_buf;
+-	size_t persist_len;
+-	bool persist_pending;
+-	bool powered, session, asleep, authenticating, broken;
++	int fp;
++	struct g3s_tee tee;
++	const char *firmware;
++	bool powered, asleep, authenticating, broken;
+ 	bool study_pending;
+ 	uint8_t study_pkt[G3S_AUTH_DONE_SIZE];
+ 	uint32_t ids[G3S_MAX_IDS], count;
+ 	FILE *records;
+ };
++#define G3S_INIT(app) ((struct g3s){ .fp = -1, .tee = G3S_TEE_INIT, .firmware = (app) })
+ 
+ static int64_t milliseconds(void)
+ {
+@@ -100,32 +103,12 @@ static int record(struct g3s *g, const char *line)
+ 	return fprintf(g->records, "%s\n", line) < 0 || fflush(g->records) ? -EPIPE : 0;
+ }
+ 
+-/* One GP invoke to the 0506 Goodix G3s TA. Returns TA result (>=0) or -errno. */
++/* Returns TA result (>=0) or -errno, after which the session is opened again. */
+ static int call(struct g3s *g, void *packet, size_t size)
+ {
+-	struct mc_ioctl_gp_invoke_command inv = { 0 };
+-
+-	inv.session_id = g->sid;
+-	inv.command_id = 1;
+-	inv.operation.param_types = 0x3737; /* MEMREF_INOUT, VAL_INOUT, MEMREF_INOUT, VAL_INOUT */
+-	inv.operation.params[0].tmpref.buffer = (uint64_t)(uintptr_t)packet;
+-	inv.operation.params[0].tmpref.size = size;
+-	inv.operation.params[2].tmpref.buffer = (uint64_t)(uintptr_t)g->persist_buf;
+-	inv.operation.params[2].tmpref.size = g->persist_pending ? g->persist_len : G3S_PERSIST_BUF;
+-	inv.operation.params[3].value.b = g->persist_pending ? 1u : 0u;
+-	g->persist_pending = false;
+-
+-	if (ioctl(g->mc, MC_IO_GP_INVOKE_COMMAND, &inv) < 0) {
+-		g->broken = true;
+-		return -errno;
+-	}
+-	if (inv.ret.value != 0) {
+-		fprintf(stderr, "G3s GP invoke failed: ret=0x%x origin=%u\n",
+-			inv.ret.value, inv.ret.origin);
+-		g->broken = true;
+-		return -EIO;
+-	}
+-	return (int)g3s_result(packet);
++	int ret = g3s_tee_call(&g->tee, packet, size);
++	if (ret < 0) g->broken = true;
++	return ret;
+ }
+ 
+ static int simple(struct g3s *g, uint32_t target, uint32_t cmd, size_t size)
+@@ -152,37 +135,6 @@ static int sensor_cmd(struct g3s *g, uint32_t cmd, size_t size)
+ 	return ret;
+ }
+ 
+-static int load_calibration(struct g3s *g)
+-{
+-	g->persist_buf = calloc(1, G3S_PERSIST_BUF);
+-	if (!g->persist_buf)
+-		return -ENOMEM;
+-
+-	int fd = open(G3S_CALIBRATION, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+-	if (fd < 0) {
+-		fprintf(stderr, "G3s calibration %s unavailable: %s\n",
+-			G3S_CALIBRATION, strerror(errno));
+-		return -errno;
+-	}
+-	struct stat st;
+-	if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+-	    (size_t)st.st_size > G3S_PERSIST_BUF) {
+-		close(fd);
+-		return -ENODATA;
+-	}
+-	size_t off = 0;
+-	while (off < (size_t)st.st_size) {
+-		ssize_t n = read(fd, g->persist_buf + off, (size_t)st.st_size - off);
+-		if (n < 0 && errno == EINTR) continue;
+-		if (n <= 0) { close(fd); return -EIO; }
+-		off += (size_t)n;
+-	}
+-	close(fd);
+-	g->persist_len = off;
+-	g->persist_pending = true;
+-	return 0;
+-}
+-
+ static int g3s_wake(struct g3s *g)
+ {
+ 	if (!g->asleep)
+@@ -202,28 +154,10 @@ static int g3s_open(struct g3s *g)
+ 	/* Give sensor time to settle cleanly after power-up reset. */
+ 	usleep(20000);
+ 
+-	int ret = load_calibration(g);
++	int ret = g3s_tee_open(&g->tee, g->firmware);
++	if (!ret) ret = g3s_tee_files(&g->tee, true);
+ 	if (ret) return ret;
+ 
+-	g->mc = open("/dev/mobicore-user", O_RDWR | O_CLOEXEC);
+-	if (g->mc < 0) return -errno;
+-
+-	struct mc_ioctl_gp_initialize_context ctx = { 0 };
+-	if (ioctl(g->mc, MC_IO_GP_INITIALIZE_CONTEXT, &ctx) < 0 || ctx.ret.value != 0)
+-		return -EIO;
+-
+-	struct mc_ioctl_gp_open_session os = { 0 };
+-	os.uuid.value[0] = 0x05;
+-	os.uuid.value[1] = 0x06;
+-	os.identity.login_type = LOGIN_PUBLIC;
+-	if (ioctl(g->mc, MC_IO_GP_OPEN_SESSION, &os) < 0 || os.ret.value != 0) {
+-		fprintf(stderr, "G3s GP open session failed: errno=%d ret=0x%x\n",
+-			errno, os.ret.value);
+-		return -EIO;
+-	}
+-	g->sid = os.session_id;
+-	g->session = true;
+-
+ 	int64_t start = milliseconds();
+ 	ret = sensor_cmd(g, 9, G3S_WAKEUP_SIZE);
+ 	if (!ret) ret = sensor_cmd(g, 0, G3S_INIT_DET_SIZE);
+@@ -242,10 +176,11 @@ static int g3s_open(struct g3s *g)
+ 	}
+ 	if (!ret) {
+ 		uint8_t p[G3S_GROUP_SIZE];
+-		g3s_group_packet(p, GOODIX_NATIVE_GROUP);
++		g3s_group_packet(p, G3S_GROUP);
+ 		ret = call(g, p, sizeof(p));
+ 		explicit_bzero(p, sizeof(p));
+ 	}
++	g3s_tee_files(&g->tee, false);
+ 	fprintf(stderr, "G3s session ready in %lld ms: %d\n",
+ 		(long long)(milliseconds() - start), ret);
+ 	return ret > 0 ? -EIO : ret;
+@@ -255,7 +190,11 @@ static int g3s_list(struct g3s *g)
+ {
+ 	uint8_t p[G3S_LIST_SIZE] = { 0 };
+ 	g3s_header(p, 1000, 7);
+-	int ret = call(g, p, sizeof(p));
++	/* Without its files the app answers that it has no prints. */
++	int ret = g3s_tee_files(&g->tee, true);
++	if (ret) return ret;
++	ret = call(g, p, sizeof(p));
++	g3s_tee_files(&g->tee, false);
+ 	if (!ret) ret = g3s_list_ids(p, g->ids, &g->count);
+ 	return ret > 0 ? -EIO : ret;
+ }
+@@ -270,21 +209,13 @@ static bool known(const struct g3s *g, uint32_t id)
+ 
+ static void g3s_close(struct g3s *g)
+ {
+-	if (g->session && !g->broken) {
++	if (g3s_tee_ready(&g->tee) && !g->broken) {
+ 		if (g->authenticating)
+ 			simple(g, 1000, 8, G3S_CANCEL_SIZE);
+ 		if (!g->asleep)
+ 			simple(g, 1002, 8, G3S_SLEEP_SIZE);
+ 	}
+-	if (g->session && g->mc >= 0) {
+-		struct mc_ioctl_gp_close_session cs = { .session_id = g->sid };
+-		ioctl(g->mc, MC_IO_GP_CLOSE_SESSION, &cs);
+-	}
+-	if (g->mc >= 0) close(g->mc);
+-	if (g->persist_buf) {
+-		explicit_bzero(g->persist_buf, G3S_PERSIST_BUF);
+-		free(g->persist_buf);
+-	}
++	g3s_tee_close(&g->tee);
+ 	if (g->fp >= 0) {
+ 		if (g->powered) ioctl(g->fp, TEE_FP_IOC_DISABLE_POWER);
+ 		close(g->fp);
+@@ -325,7 +256,7 @@ static int enroll_begin(struct g3s *g)
+ 	if (!ret) ret = authorization(challenge, token, g->records);
+ 	if (!ret) {
+ 		uint8_t enr[G3S_ENROLL_SIZE];
+-		g3s_enroll_start_packet(enr, GOODIX_NATIVE_GROUP, token);
++		g3s_enroll_start_packet(enr, G3S_GROUP, token);
+ 		ret = call(g, enr, sizeof(enr));
+ 		explicit_bzero(enr, sizeof(enr));
+ 	}
+@@ -353,12 +284,15 @@ static bool enrollment_fatal(int status)
+ static int save_template(struct g3s *g, uint32_t id)
+ {
+ 	uint8_t p[G3S_SAVE_SIZE];
+-	g3s_save_packet(p, GOODIX_NATIVE_GROUP, id);
+-	int ret = call(g, p, sizeof(p));
++	g3s_save_packet(p, G3S_GROUP, id);
++	int ret = g3s_tee_files(&g->tee, true);
++	if (ret) return ret;
++	ret = call(g, p, sizeof(p));
+ 	explicit_bzero(p, sizeof(p));
+ 	if (!ret) ret = simple(g, 1000, 4, G3S_POSTENROLL_SIZE);
+ 	if (!ret) ret = g3s_list(g);
+ 	if (!ret && !known(g, id)) ret = -EPROTO;
++	g3s_tee_files(&g->tee, false);
+ 	return ret > 0 ? -EIO : ret;
+ }
+ 
+@@ -378,7 +312,9 @@ static int enroll(struct g3s *g, uint32_t *result_id)
+ 		if (!ret && !image) {
+ 			uint8_t p[G3S_ENROLL_IMG_SIZE];
+ 			g3s_enroll_image_packet(p);
+-			int added = call(g, p, sizeof(p));
++			int added = g3s_tee_files(&g->tee, true);
++			if (!added) added = call(g, p, sizeof(p));
++			g3s_tee_files(&g->tee, false);
+ 			if (added < 0) {
+ 				ret = added;
+ 			} else if (!added) {
+@@ -427,8 +363,10 @@ static int verify(struct g3s *g, uint32_t *code, uint32_t *result_id)
+ 	if (!ret) ret = expect("activate", 86400000);
+ 	if (!ret) {
+ 		uint8_t p[G3S_AUTH_START_SIZE];
+-		g3s_auth_start_packet(p, GOODIX_NATIVE_GROUP);
+-		ret = call(g, p, sizeof(p));
++		g3s_auth_start_packet(p, G3S_GROUP);
++		ret = g3s_tee_files(&g->tee, true);
++		if (!ret) ret = call(g, p, sizeof(p));
++		g3s_tee_files(&g->tee, false);
+ 		explicit_bzero(p, sizeof(p));
+ 		if (!ret) g->authenticating = true;
+ 		ret = ret > 0 ? -EIO : ret;
+@@ -445,7 +383,9 @@ static int verify(struct g3s *g, uint32_t *code, uint32_t *result_id)
+ 	if (!ret && !image) {
+ 		uint8_t p[G3S_AUTH_IMG_SIZE];
+ 		g3s_auth_image_packet(p, 0);
+-		int status = call(g, p, sizeof(p));
++		int status = g3s_tee_files(&g->tee, true);
++		if (!status) status = call(g, p, sizeof(p));
++		g3s_tee_files(&g->tee, false);
+ 		uint32_t id = g3s_get32(p + G3S_AUTH_IMG_FID);
+ 		if (status < 0) {
+ 			ret = status;
+@@ -480,9 +420,12 @@ static int remove_print(struct g3s *g, uint32_t id)
+ 	if (!known(g, id)) return -ENOENT;
+ 	uint32_t before = g->count;
+ 	uint8_t p[G3S_REMOVE_SIZE];
+-	g3s_remove_packet(p, GOODIX_NATIVE_GROUP, id);
+-	int ret = call(g, p, sizeof(p));
++	g3s_remove_packet(p, G3S_GROUP, id);
++	int ret = g3s_tee_files(&g->tee, true);
++	if (ret) return ret;
++	ret = call(g, p, sizeof(p));
+ 	explicit_bzero(p, sizeof(p));
++	g3s_tee_files(&g->tee, false);
+ 	if (!ret) ret = g3s_list(g);
+ 	if (!ret && (g->count + 1 != before || known(g, id))) ret = -EPROTO;
+ 	return ret > 0 ? -EIO : ret;
+@@ -491,7 +434,7 @@ static int remove_print(struct g3s *g, uint32_t id)
+ static int passive(void)
+ {
+ 	struct stat st;
+-	return !stat("/dev/mobicore-user", &st) && S_ISCHR(st.st_mode) &&
++	return !stat(G3S_TEE_NODE, &st) && S_ISCHR(st.st_mode) &&
+ 	       !stat("/dev/tee_fp", &st) && S_ISCHR(st.st_mode) ? 0 : -ENODEV;
+ }
+ 
+@@ -601,7 +544,7 @@ static bool runtime_private(void)
+ 	return !lstat(G3S_RUNTIME, &d) && S_ISDIR(d.st_mode) && !d.st_uid && !(d.st_mode & 077);
+ }
+ 
+-static int resident_serve(void)
++static int resident_serve(const char *firmware)
+ {
+ 	if (!runtime_private()) return 1;
+ 	int listener = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+@@ -611,7 +554,7 @@ static int resident_serve(void)
+ 	if (listener < 0) return 1;
+ 	struct sockaddr_un address = { .sun_family = AF_UNIX };
+ 	memcpy(address.sun_path, G3S_SOCKET, sizeof(G3S_SOCKET));
+-	struct g3s g = { .fp = -1, .mc = -1 };
++	struct g3s g = G3S_INIT(firmware);
+ 	int64_t start = milliseconds();
+ 	int opened = g3s_open(&g);
+ 	if (!opened) opened = g3s_settle(&g);
+@@ -634,7 +577,7 @@ static int resident_serve(void)
+ 		if (g.broken) {
+ 			fprintf(stderr, "G3s resident session failed: opening it again\n");
+ 			g3s_close(&g);
+-			g = (struct g3s){ .fp = -1, .mc = -1 };
++			g = G3S_INIT(firmware);
+ 			if (g3s_open(&g) || g3s_settle(&g)) {
+ 				fprintf(stderr, "G3s resident session did not open again\n");
+ 				goto done;
+@@ -672,8 +615,9 @@ static int resident_serve(void)
+ 		control_fd = STDIN_FILENO;
+ 		if (g.study_pending) {
+ 			g.study_pending = false;
+-			if (!g.broken)
++			if (!g.broken && !g3s_tee_files(&g.tee, true))
+ 				(void)call(&g, g.study_pkt, sizeof(g.study_pkt));
++			g3s_tee_files(&g.tee, false);
+ 			explicit_bzero(g.study_pkt, sizeof(g.study_pkt));
+ 		}
+ 	}
+@@ -816,7 +760,7 @@ int main(int argc, char **argv)
+ 	sigaction(SIGTERM, &stop, NULL);
+ 	sigaction(SIGINT, &stop, NULL);
+ 	sigaction(SIGHUP, &stop, NULL);
+-	if (serving) return resident_serve();
++	if (serving) return resident_serve(argv[2]);
+ 
+ 	int fd = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 4);
+ 	if (fd < 0 || dup2(STDERR_FILENO, STDOUT_FILENO) < 0) return 2;
+@@ -827,7 +771,7 @@ int main(int argc, char **argv)
+ 	if (resident >= 0) {
+ 		status = resident_client(resident, op, deleting ? argv[3] : NULL, records);
+ 	} else {
+-		struct g3s g = { .fp = -1, .mc = -1 };
++		struct g3s g = G3S_INIT(argv[2]);
+ 		status = operate(&g, true, op, identifier, records);
+ 	}
+ 	if (fclose(records)) status = 1;
+diff --git a/services/fingerprint/g3s/system/g3s-qtee-resident.service b/services/fingerprint/g3s/system/g3s-qtee-resident.service
+new file mode 100644
+index 0000000..6196951
+--- /dev/null
++++ b/services/fingerprint/g3s/system/g3s-qtee-resident.service
+@@ -0,0 +1,39 @@
++# Resident Goodix G3s fingerprint session in the Qualcomm TEE: keeps
++# goodixfp64 loaded and the sensor initialized, sleeping between requests.
++[Unit]
++Description=Goodix G3s QTEE fingerprint session
++Requires=phonewave-fingerprint-calibration.service
++After=phonewave-fingerprint-calibration.service systemd-tmpfiles-setup.service
++Before=fprintd.service
++ConditionPathExists=/dev/tee0
++ConditionPathExists=/dev/tee_fp
++ConditionPathExists=/dev/qseecom_app
++ConditionPathExists=/usr/lib/modules/%v/firmware/goodix/goodixfp64.elf
++
++[Service]
++Type=notify
++ExecStart=/usr/lib/phonewave-fingerprint/g3s-qtee-worker serve /usr/lib/modules/%v/firmware/goodix/goodixfp64.elf
++WatchdogSec=30
++Restart=on-failure
++RestartSec=5
++TimeoutStopSec=5
++# The second holds the lock of the file service it shares with
++# qseecom-secure-storage.
++StateDirectory=phonewave-fingerprint qseecom-secure-storage
++StateDirectoryMode=0700
++UMask=0077
++LimitCORE=0
++ProtectSystem=strict
++ProtectHome=yes
++PrivateNetwork=yes
++NoNewPrivileges=yes
++ReadOnlyPaths=/var/lib/phonewave-fingerprint/calibration
++ReadWritePaths=/run/phonewave-fingerprint -/run/fingerprint-enroll
++DevicePolicy=closed
++DeviceAllow=/dev/tee0 rw
++DeviceAllow=/dev/tee_fp rw
++DeviceAllow=/dev/qseecom_app rw
++CapabilityBoundingSet=CAP_SYS_ADMIN
++
++[Install]
++WantedBy=multi-user.target
+diff --git a/services/fingerprint/g3s/test-packets.c b/services/fingerprint/g3s/test-packets.c
+index 6a991e6..4ccd006 100644
+--- a/services/fingerprint/g3s/test-packets.c
++++ b/services/fingerprint/g3s/test-packets.c
+@@ -5,10 +5,10 @@
+ 
+ int main(void)
+ {
+-	uint8_t p[G3S_ALGO_INIT_SIZE];
++	uint8_t p[G3S_SIMPLE_MAX * 2];
+ 
+ 	g3s_sensor_init_packet(p, G3S_SCREEN_SDC);
+-	assert(g3s_get32(p + 4) == 1002 && g3s_get32(p + 8) == 2 && p[440] == 1);
++	assert(g3s_get32(p + 4) == 1002 && g3s_get32(p + 8) == 2 && p[G3S_SENSOR_SCREEN] == 1);
+ 
+ 	g3s_algo_init_packet(p);
+ 	assert(g3s_get32(p + 4) == 1001 && g3s_get32(p + 8) == 0 && g3s_get32(p + 36) == 1);
+@@ -57,6 +57,16 @@ int main(void)
+ 	/* Auth image & compare code */
+ 	g3s_auth_image_packet(p, 0);
+ 	assert(g3s_get32(p + 4) == 1001 && g3s_get32(p + 8) == 2 && g3s_get32(p + 0x24) == 1);
++#ifdef G3S_QTEE
++	assert(p[0x58] == 2);
++	assert(g3s_compare_code(1137) == 1 && g3s_compare_code(1141) == 1);
++#endif
++	/* The template update names the same finger as the match. */
++	uint8_t done[G3S_AUTH_DONE_SIZE];
++	g3s_put32(p + G3S_AUTH_IMG_FID, 0x80c51a56u);
++	g3s_auth_done_packet(done, p);
++	assert(g3s_get32(done + 4) == 1000 && g3s_get32(done + 8) == 12);
++	assert(g3s_get32(done + 0x28) == 0x80c51a56u);
+ 	assert(g3s_compare_code(1008) == 1 && g3s_compare_code(1010) == 3);
+ 
+ 	printf("g3s packets ok\n");
+diff --git a/services/fingerprint/gatekeeper/qseecom-secure-storage.c b/services/fingerprint/gatekeeper/qseecom-secure-storage.c
+index f703ccf..855795d 100644
+--- a/services/fingerprint/gatekeeper/qseecom-secure-storage.c
++++ b/services/fingerprint/gatekeeper/qseecom-secure-storage.c
+@@ -163,6 +163,18 @@ static void *listener_run(void *arg)
+ 	return NULL;
+ }
+ 
++/* A fingerprint worker serves GPFS itself for moments at a time and holds the
++ * lock meanwhile (g3s/g3s-qtee.h): wait for it within the unit's start limit. */
++static int take_lock(int fd)
++{
++	for (unsigned waited = 0; flock(fd, LOCK_EX | LOCK_NB); waited += 5) {
++		if (errno != EWOULDBLOCK || waited >= 10000 || stopping)
++			return -1;
++		usleep(5000);
++	}
++	return 0;
++}
++
+ static int private_directory(const char *path)
+ {
+ 	if (mkdir(path, 0700) && errno != EEXIST)
+@@ -244,7 +256,7 @@ int main(int argc, char **argv)
+ 		      O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+ 	struct stat st;
+ 	if (s.lock < 0 || fstat(s.lock, &st) || !S_ISREG(st.st_mode) || st.st_uid ||
+-	    st.st_nlink != 1 || (st.st_mode & 077) || flock(s.lock, LOCK_EX | LOCK_NB))
++	    st.st_nlink != 1 || (st.st_mode & 077) || take_lock(s.lock))
+ 		goto done;
+ 
+ 	s.store.base = open("/run/persist/data", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+diff --git a/services/fingerprint/gatekeeper/system/qseecom-secure-storage.service b/services/fingerprint/gatekeeper/system/qseecom-secure-storage.service
+index 2544a8c..bb292d2 100644
+--- a/services/fingerprint/gatekeeper/system/qseecom-secure-storage.service
++++ b/services/fingerprint/gatekeeper/system/qseecom-secure-storage.service
+@@ -8,6 +8,11 @@ Description=QSEECOM protected-file storage and RPMB callbacks
+ RequiresMountsFor=/run/persist
+ Before=fprintd.service
+ ConditionPathExists=/dev/qseecom_app
++# secure-storage=qseecom in the tail's phone.conf keeps it running. Where a
++# fingerprint app needs GPFS too it runs only while a PIN request needs it,
++# and may start as often as PINs are tried: Gatekeeper limits the attempts.
++StopWhenUnneeded=yes
++StartLimitIntervalSec=0
+ 
+ [Service]
+ Type=notify
+diff --git a/services/fingerprint/goodix/goodix-storage.h b/services/fingerprint/goodix/goodix-storage.h
+index 909724c..0b38138 100644
+--- a/services/fingerprint/goodix/goodix-storage.h
++++ b/services/fingerprint/goodix/goodix-storage.h
+@@ -15,7 +15,11 @@
+ #include "fs_msg.h"
+ #include "gpfs_msg.h"
+ 
++/* A worker may name its app's template root before including this, and with
++ * GOODIX_CALIBRATION_ALL serve every file of the calibration folder. */
++#ifndef GOODIX_TEMPLATE_ROOT
+ #define GOODIX_TEMPLATE_ROOT "/data/vendor/goodix/"
++#endif
+ #define GOODIX_STORE_LIMIT (4*1024*1024)
+ #define GOODIX_STORE_FILES 64
+ 
+@@ -28,7 +32,7 @@ struct goodix_listener {
+     uint32_t id,is64;
+ };
+ struct goodix_storage {
+-    struct qcomtee_object *registration;
++    struct qcomtee_object *registration,*gpfs;
+     struct goodix_listener *listeners[2];
+     pthread_t worker;
+     int started,initialized,calibration,store,files[8],last_errno;
+@@ -39,24 +43,34 @@ struct goodix_storage {
+  * store, -1 denied. The basename is copied to name. */
+ static int storage_name(const char *path,char name[80])
+ {
++#ifdef GOODIX_CALIBRATION_ALL
++    static const char *persist[]={"/mnt/vendor/persist/goodix/","/persist/goodix/","/mnt/vendor/persist//goodix/"};
++#else
+     static const char *calibration[]={"cali_data_0.so","cali_data_0.so.bak","cali_data_extra_0.so.bak"};
+     static const char *persist[]={"/mnt/vendor/persist/goodix/","/persist/goodix/"};
++#endif
+     if (!memchr(path,0,TZ_CM_MAX_NAME_LEN)) {errno=EINVAL;return -1;}
++    const char *base=NULL;int where=0;
+     for (size_t j=0;j<sizeof(persist)/sizeof(*persist);j++) {
+         size_t n=strlen(persist[j]);
+         if (strncmp(path,persist[j],n)) continue;
++#ifdef GOODIX_CALIBRATION_ALL
++        base=path+n;
++#else
+         for (size_t i=0;i<sizeof(calibration)/sizeof(*calibration);i++)
+             if (!strcmp(path+n,calibration[i])) {snprintf(name,80,"%s",calibration[i]);return 0;}
++#endif
+     }
+     size_t n=strlen(GOODIX_TEMPLATE_ROOT);
+-    if (strncmp(path,GOODIX_TEMPLATE_ROOT,n)) {errno=EACCES;return -1;}
+-    const char *base=path+n;size_t len=strlen(base);
++    if (!strncmp(path,GOODIX_TEMPLATE_ROOT,n)) {base=path+n;where=1;}
++    if (!base) {errno=EACCES;return -1;}
++    size_t len=strlen(base);
+     if (!len || len>=64 || base[0]=='.') {errno=EACCES;return -1;}
+     for (size_t i=0;i<len;i++) {
+         char c=base[i];
+         if (!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-')) {errno=EACCES;return -1;}
+     }
+-    snprintf(name,80,"%s",base);return 1;
++    snprintf(name,80,"%s",base);return where;
+ }
+ static void storage_log(uint32_t id,uint32_t cmd,const char *path)
+ {
+@@ -282,15 +296,17 @@ static int storage_gp(struct goodix_listener *l)
+     if (op==0 || op==1) {
+         const tz_gpfile_read_req_t *r=(void *)req;
+         size_t cap=op?sizeof(((tz_gpfile_write_req_t *)0)->buf):sizeof(((tz_gpfile_read_rsp_t *)0)->buf);
+-        if (r->offset<0 || r->count>cap || (uint64_t)r->offset+r->count>GOODIX_STORE_LIMIT) {errno=EINVAL;goto done;}
++        /* Stock libdrmfs moves at most one buffer and reports how much. */
++        uint32_t want=r->count>cap?(uint32_t)cap:r->count;
++        if (r->offset<0 || (uint64_t)r->offset+want>GOODIX_STORE_LIMIT) {errno=EINVAL;goto done;}
+         fd=storage_openat(s,r->pathname,op?O_RDWR|O_CREAT:O_RDONLY);
+         if (fd<0) goto done;
+         uint32_t moved=0;
+         if (op) {
+             const tz_gpfile_write_req_t *w=(void *)req;
+             if (w->backup && storage_backup(s,fd,r->pathname)) goto done;
+-            while (moved<r->count) {
+-                ssize_t n=pwrite(fd,w->buf+moved,r->count-moved,(off_t)r->offset+moved);
++            while (moved<want) {
++                ssize_t n=pwrite(fd,w->buf+moved,want-moved,(off_t)r->offset+moved);
+                 if (n<0 && errno==EINTR) continue;
+                 if (n<=0) goto done;
+                 moved+=(uint32_t)n;
+@@ -299,8 +315,8 @@ static int storage_gp(struct goodix_listener *l)
+             ((tz_gpfile_write_rsp_t *)mem)->num_bytes_written=moved;
+         } else {
+             tz_gpfile_read_rsp_t *o=mem;
+-            while (moved<r->count) {
+-                ssize_t n=pread(fd,o->buf+moved,r->count-moved,(off_t)r->offset+moved);
++            while (moved<want) {
++                ssize_t n=pread(fd,o->buf+moved,want-moved,(off_t)r->offset+moved);
+                 if (n<0 && errno==EINTR) continue;
+                 if (n<0) goto done;
+                 if (!n) break;
+@@ -351,11 +367,17 @@ static void *storage_worker(void *root)
+     for (;;) {pthread_testcancel();if (qcomtee_object_process_one(root)) break;}
+     return NULL;
+ }
++static void __attribute__((unused)) storage_gpfs_stop(struct goodix_storage *s)
++{
++    if (s->gpfs) {qcomtee_object_refs_dec(s->gpfs);s->gpfs=NULL;}
++    if (s->listeners[1]) {qcomtee_object_refs_dec(&s->listeners[1]->callback);s->listeners[1]=NULL;}
++}
+ /* Call after the app is unloaded: releasing the registration unregisters
+  * only our listeners. */
+ static void storage_stop(struct goodix_storage *s)
+ {
+     if (!s->initialized) return;
++    if (s->gpfs) {qcomtee_object_refs_dec(s->gpfs);s->gpfs=NULL;}
+     if (s->registration) {qcomtee_object_refs_dec(s->registration);s->registration=NULL;}
+     if (s->started) {pthread_cancel(s->worker);pthread_join(s->worker,NULL);s->started=0;}
+     for (int i=0;i<2;i++) if (s->listeners[i]) {qcomtee_object_refs_dec(&s->listeners[i]->callback);s->listeners[i]=NULL;}
+@@ -372,6 +394,39 @@ static int storage_open_dir(const char *path,int create)
+     if (fd>=0 && create && (fstat(fd,&st) || st.st_uid!=0 || (st.st_mode&077))) {close(fd);errno=EACCES;return -1;}
+     return fd;
+ }
++static struct qcomtee_object *storage_registration(struct qcomtee_object *env)
++{
++    uint32_t id=87;struct qcomtee_param args[]={in(&id,4),newobj()};
++    return invoke(env,"open IRegisterListenerCBO",0,args,2)?NULL:args[1].object;
++}
++/* Listener i: 0 FS, 1 GPFS. */
++static int storage_listen(struct goodix_storage *s,struct qcomtee_object *root,struct qcomtee_object *registration,int i)
++{
++    struct goodix_listener *l=calloc(1,sizeof(*l));
++    if (!l) return -1;
++    l->storage=s;l->id=i?GPFILE_SERVICE_ID:FILE_SERVICE_ID;l->size=i?GPFILE_SERVICE_BUF_LEN:FILE_SERVICE_BUF_LEN;
++    if (qcomtee_object_cb_init(&l->callback,&storage_ops,root)) {free(l);return -1;}
++    s->listeners[i]=l;
++    if (qcomtee_memory_object_alloc(l->size,root,&l->memory)) return -1;
++    memset(qcomtee_memory_object_addr(l->memory),0,l->size);
++    /* A successful invoke hands one reference to QTEE, even on rejection. */
++    qcomtee_object_refs_inc(&l->callback);
++    struct qcomtee_param reg[]={in(&l->id,4),obj(&l->callback),obj(l->memory)};
++    qcomtee_result_t status=UINT32_MAX;
++    int r=qcomtee_object_invoke(registration,0,reg,3,&status);
++    if (r || status || i==0)
++        fprintf(stderr,"register listener %#x: transport=%d service=%d\n",l->id,r,(int32_t)status);
++    if (r) qcomtee_object_refs_dec(&l->callback);
++    return r || status?-1:0;
++}
++/* Serves GPFS for a while, after a storage_start without own_gpfs: the
++ * caller keeps the shared credential storage service off it meanwhile. */
++static int __attribute__((unused)) storage_gpfs_start(struct goodix_storage *s,struct qcomtee_object *root,struct qcomtee_object *env)
++{
++    s->gpfs=storage_registration(env);
++    if (s->gpfs && !storage_listen(s,root,s->gpfs,1)) return 0;
++    storage_gpfs_stop(s);return -1;
++}
+ static int storage_start(struct goodix_storage *s,struct qcomtee_object *root,struct qcomtee_object *env,
+                          const char *calibration,const char *store,bool own_gpfs)
+ {
+@@ -386,32 +441,14 @@ static int storage_start(struct goodix_storage *s,struct qcomtee_object *root,st
+         (calibration_stat.st_dev==store_stat.st_dev && calibration_stat.st_ino==store_stat.st_ino)) {
+         errno=EINVAL;perror("calibration and template directories must differ");goto fail;
+     }
+-    uint32_t id=87;struct qcomtee_param args[]={in(&id,4),newobj()};
+-    if (invoke(env,"open IRegisterListenerCBO",0,args,2)) goto fail;
+-    s->registration=args[1].object;
++    s->registration=storage_registration(env);
++    if (!s->registration) goto fail;
+     int err=pthread_create(&s->worker,NULL,storage_worker,root);
+     if (err) {errno=err;perror("storage thread");goto fail;}
+     s->started=1;
+-    for (int i=0;i<2;i++) {
+-        /* GPFS is the shared credential storage service's unless the caller
+-         * serves it, so a Gatekeeper call can run during Goodix enrollment. */
+-        if (i==1 && !own_gpfs) continue;
+-        struct goodix_listener *l=calloc(1,sizeof(*l));
+-        if (!l) goto fail;
+-        l->storage=s;l->id=i?GPFILE_SERVICE_ID:FILE_SERVICE_ID;l->size=i?GPFILE_SERVICE_BUF_LEN:FILE_SERVICE_BUF_LEN;
+-        if (qcomtee_object_cb_init(&l->callback,&storage_ops,root)) {free(l);goto fail;}
+-        s->listeners[i]=l;
+-        if (qcomtee_memory_object_alloc(l->size,root,&l->memory)) goto fail;
+-        memset(qcomtee_memory_object_addr(l->memory),0,l->size);
+-        /* A successful invoke hands one reference to QTEE, even on rejection. */
+-        qcomtee_object_refs_inc(&l->callback);
+-        struct qcomtee_param reg[]={in(&l->id,4),obj(&l->callback),obj(l->memory)};
+-        qcomtee_result_t status=UINT32_MAX;
+-        int r=qcomtee_object_invoke(s->registration,0,reg,3,&status);
+-        fprintf(stderr,"register listener %#x: transport=%d service=%d\n",l->id,r,(int32_t)status);
+-        if (r) qcomtee_object_refs_dec(&l->callback);
+-        if (r || status) goto fail;
+-    }
++    /* GPFS is the shared credential storage service's unless the caller
++     * serves it, so a Gatekeeper call can run during Goodix enrollment. */
++    if (storage_listen(s,root,s->registration,0) || (own_gpfs && storage_listen(s,root,s->registration,1))) goto fail;
+     return 0;
+  fail:
+     storage_stop(s);return -1;
+diff --git a/services/fingerprint/tail-units b/services/fingerprint/tail-units
+index b05be95..c21d984 100644
+--- a/services/fingerprint/tail-units
++++ b/services/fingerprint/tail-units
+@@ -2,6 +2,7 @@
+ # The sensor's session service follows the worker fingerprint/sensor.conf
+ # names.
+ fingerprint/sensor.conf:Worker=g3s	multi-user.target.wants	g3s-resident.service
++fingerprint/sensor.conf:Worker=g3s-qtee	multi-user.target.wants	g3s-qtee-resident.service
+ fingerprint/sensor.conf:Worker=g6	multi-user.target.wants	g6-resident.service
+ fingerprint/sensor.conf:Worker=gf3626	multi-user.target.wants	gf3626-resident.service
+ fingerprint/sensor.conf:Worker=fpc	multi-user.target.wants	fpc-resident.service
+-- 
+2.56.1
+

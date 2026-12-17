@@ -280,3 +280,37 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
   two matches as "no match" with a red dot; the 8 bytes there are probably group (0) and id, which puts the id at +0x30
   (to be confirmed on the next touch). The token is at +0x3c (69 bytes).
 - 1004 from the very first finger touches is explained: with no print enrolled the app answers 1004, with one 1008 or 0.
+
+## Fingerprint service: the worker (2026-12-17)
+
+Built and tested from `~/build` on the phone, **not installed**. `patches-phonewave/0001-*` (phonewave branch `spacewar`).
+
+- phonewave's `g3s-worker` now has two TEE backends: Trustonic (as before) and QTEE (`g3s-qtee.h`, built as
+  `g3s-qtee-worker`). Same commands, this phone's packet sizes, group 0, stock 32-bit envelope, token key step.
+- **Who serves 0x7000**: the kernel's qcomtee path does not forward to listeners registered over `/dev/qseecom_app`, so one
+  owner for both would need a kernel change. Instead both sides take turns under
+  `/var/lib/qseecom-secure-storage/listener.lock`: the worker for single commands, the PIN's storage service while it
+  runs. `qseecom-secure-storage` has `StopWhenUnneeded`, so with `gatekeeper=qseecom` and no `secure-storage=qseecom`
+  it runs (and `persist` is needed) only during a PIN request.
+- The app needs 0x7000 for listing too: without it, it answers status 0 and **no prints**.
+- Packets confirmed in the stock code: list 1000:7 count +0x1c, groups +0x20, ids +0x48; remove 1000:6 +0x1c group, +0x20
+  id; after a match 1000:12 takes authImage's +0x1c, +0x28 (8 bytes) and the finger id from +0x30.
+- Status 1141 is `not_match_not_live`; stock's `onError` treats 1008, 1137 and 1141 alike, as a wrong finger.
+
+| Check (no finger) | Result |
+|---|---|
+| Session ready | 2.2 to 2.4 s, then kept |
+| List | finds the print, about 95 ms |
+| PIN storage service starting beside the idle worker | 33 to 36 ms |
+| Both want 0x7000 | the later one waits, then works (both orders) |
+| 40 lists | no memory growth |
+| Delete | 227 ms, print and backups gone |
+| Verify on an empty sensor | never a match (9 of 9), 0.33 to 0.43 s including 150 ms of light settling |
+| Host tests, Trustonic and NX809J programs | pass / still build |
+
+For these checks the storage service ran with `persist` mounted read-only, so nothing in secure storage changed.
+
+- **Not tested yet**: a real touch through the worker (`fp-worker-test.py`), enrolling through the worker, the installed
+  units, Denial's light request.
+- Settings for the boot image tail wait in `device/spacewar/fingerprint/tail-staged/` (no `dim_layer` yet).
+
