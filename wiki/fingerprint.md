@@ -88,3 +88,20 @@ Stock waits for the sensor UI (screen spot) before capture only if sensor config
 Headers come from libgf_hal rodata (`0x19220` → 1002:3) (`0x19050` → 1002:2, `0x19230` → 1001:0). No finger, no lighting
 and no calibration files were needed for these. Test tool: the phone's patched probe copy
 (`STOCK_ENV=32 G3S_DETECT=1 G3S_STEPS="t:c:size[:off=byte],..." goodix-probe --identify goodixfp64.elf`).
+
+## Enrollment path (2026-12-17)
+
+Still stock 32-bit envelope, after sensor+algo init:
+
+| Step | target:cmd:size | Notes |
+|---|---|---|
+| setActiveGroup | 1000:0:288 | +0x1c group id, +0x20 path string (`/data/vendor_de/0/fpdata`). status 0 |
+| preEnroll | 1000:2:40 | returns a 64-bit **challenge** at +0x20. status 0 |
+| enroll | 1000:3:108 | +0x1c group; +0x20 a 60-byte HAT (hw_auth_token). Empty HAT → **1058 GF_ERROR_INVALID_CHALLENGE** |
+
+So enroll needs a hw_auth_token signed over the pre-enroll challenge by the TEE Gatekeeper after a PIN
+verify — phonewave's `goodix-gatekeeper-worker` + keymaster shared secret (same as nx809j). The sensor
+commands are solved; the blocker to a real enroll is standing up Gatekeeper/keymaster, not the sensor.
+
+Error names decoded from libgf_hal `err_table` (0x69a60, 305 entries): 1012 GENERIC, 1051 TA_DEAD,
+1058 INVALID_CHALLENGE, 1096 TOO_FAST, 1155 UI_DISAPPEAR.
