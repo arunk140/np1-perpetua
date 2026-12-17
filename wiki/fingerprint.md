@@ -127,7 +127,11 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
   talks to `/dev/qseecom_app`, which we don't have. Plan: that codec over `goodix/gatekeeper-qcomtee.c`'s connection,
   plus the HMAC sharing step, which vili's backend does not do.
 - `device/spacewar/fingerprint/km41-probe.c`: sends only GET_VERSION and GET_HMAC_SHARING_PARAMS. No PIN, no key
-  agreement, no storage. Built on the phone at `~/build/km41-probe`. **Not run yet** (needs root).
+  agreement, no storage. Built on the phone at `~/build/km41-probe`. Needs root.
+  - Run 1 (2026-12-17): register and compat loader succeed; `lookup keymaster64` → service **2** (not loaded under
+    that name). ABL starts the app as `keymaster`, and stock `libkeymasterdeviceutils` tries `keymaster64`, then
+    `keymaster`. The probe now tries both; run 2 pending.
+  - `/proc/cmdline` cannot show whether ABL started it (`androidboot.keymaster=1`): our boot replaces ABL's bootargs.
 - A PIN enroll needs the storage service with `persist` mounted writable, and commits to **RPMB**, which cannot be
   restored from a backup. `vault/spacewar/backup/parts/persist.img` passes its SHA-256 check.
 - SSH: the installed system's host key is `SHA256:11fx4AU8lVA52c5EL13UjDnVOjS8sIVUkQiSM48zYRE` (ed25519); the key

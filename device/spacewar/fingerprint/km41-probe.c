@@ -69,10 +69,18 @@ int main(void)
     struct qcomtee_param open[] = {in(&loader_id, 4), newobj()};
     if (invoke(env, "open compat loader", 0, open, 2)) goto done;
     loader = open[1].object;
-    char name[] = "keymaster64";
-    struct qcomtee_param find[] = {in(name, sizeof(name) - 1), out(&arch, 4), newobj()};
-    if (invoke(loader, "lookup keymaster64", 2, find, 3)) goto done;
-    app = find[2].object;
+    /* Stock libkeymasterdeviceutils tries these names in this order; ABL starts
+     * the app as "keymaster". Lookup only: the probe never loads an app. */
+    static const char *const names[] = {"keymaster64", "keymaster"};
+    for (unsigned i = 0; i < 2 && !app; i++) {
+        char name[16], label[32];
+        size_t n = strlen(names[i]);
+        memcpy(name, names[i], n + 1);
+        snprintf(label, sizeof(label), "lookup %s", name);
+        struct qcomtee_param find[] = {in(name, n), out(&arch, 4), newobj()};
+        if (!invoke(loader, label, 2, find, 3)) app = find[2].object;
+    }
+    if (!app) goto done;
     printf("  arch=%u\n", arch);
 
     if (command(app, "GET_VERSION", KM_GET_VERSION, reply)) goto done;
