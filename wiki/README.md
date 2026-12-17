@@ -1,0 +1,18 @@
+# Nothing Phone (1) × Denial — wiki
+
+Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua mainline kernel) running on the Nothing Phone (1).
+
+## Pages
+- [device.md](device.md) — Nothing Phone (1) hardware, codename, mainline status
+- [denial.md](denial.md) — Denial project: what it is, repos, install/porting docs
+- [perpetua.md](perpetua.md) — Linux Perpetua kernel: layout, build, boot chains, add-device rules
+- [plan.md](plan.md) — draft porting plan
+- [links.md](links.md) — all collected links, by category
+- [host.md](host.md) — build machine specs and disk layout
+
+## Open questions
+- [x] Is there a mainline device tree for spacewar? **Yes**: it's in Perpetua v7.3 and pmOS runs it daily
+- [ ] Stock boot image header version / vendor_boot layout (needs the phone)
+- [ ] Contents of the Nura wiki page (blocked by a bot check)
+- [ ] What does the Denial install/porting guide require from a device?
+- [ ] Can the Nothing Phone (2) port be used as a reference?
