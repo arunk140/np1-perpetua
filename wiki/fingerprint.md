@@ -147,7 +147,13 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 - Roll back: `boot_b` before this change is `vault/spacewar/boot-history/boot-fp2.img` (`003f118e...`, read back and
   matched).
 - Patch 0015 turns the option on (module). Built 2026-12-17 as `boot-fp3.img` (`9afac758...`); the `.config` differs
-  from boot-fp2 in that option only. **Not flashed yet.**
+  from boot-fp2 in that option only. Written to `boot_b` over SSH (dd, direct readback matched), rebooted: system
+  `running`, no failed units, `/dev/qseecom_app` present.
+- **keymaster64 answers (2026-12-17, boot-fp3).** `lookup keymaster64` → app id 1 (`keymaster`: not found, so ABL's copy
+  registers as `keymaster64`). GET_VERSION → status 0, words `4 1 4 558`: TA 4.1, so the new CBOR commands apply, not the
+  legacy ones. GET_HMAC_SHARING_PARAMS → status 0, {41: 32 B, 42: 32 B}, as decoded from the stock library.
+- Next: run `qseecom-secure-storage` and enroll a TEE PIN. This mounts `persist` writable and commits to RPMB, which
+  cannot be rolled back: ask first.
 - The lock PIN made by `first-user` is in phonewave's *software* provider (`/run/gatekeeper/software.sock`). The sensor
   app cannot accept its tokens: it needs a PIN enrolled in the TEE's Gatekeeper. Denial prefers the hardware
   provider's socket when both exist, so check the lock screen before enabling it.
