@@ -350,5 +350,21 @@ For these checks the storage service ran with `persist` mounted read-only, so no
 - Turn the socket on with `systemctl enable`, not `gatekeeper=qseecom` in the tail, so that going back to an older boot image
   cannot separate the PIN service from its record.
 - Order: package, boot-fp5 and reboot, check the session and fprintd, PIN switch, enroll in Settings.
-- **Still to write**: the PIN switch/undo script and the install steps.
+
+### Steps (each needs the owner's OK; not done yet)
+
+1. Phone: `pacman -U fingerprint-spacewar-1-1-aarch64.pkg.tar.xz`. Undo: `pacman -R fingerprint-spacewar`.
+2. Phone: `device/spacewar/write-boot.sh boot-fp5.img <fp5 hash> <fp4 hash>`, which restarts. Undo: the same script with
+   `boot-fp4.img` and the two hashes swapped, or `fastboot flash boot_b boot-fp4.img`.
+3. Check `g3s-qtee-resident`, `fprintd-list`, `/etc/denial/fingerprint.json`, and that the software PIN still unlocks.
+4. `pin-switch.py to-hardware` (PIN on stdin). Undo over SSH: `pin-switch.py undo`.
+5. Enroll in Denial's Settings; unlock, wrong fingers, dimming by eye.
+
+`device/spacewar/fingerprint/pin-switch.py` proves the PIN to the software provider and to the TEE first, saves the record in
+`/var/lib/spacewar-pin`, arms a three-minute undo timer, switches, asks `deniald --lock-pin check`, and enables the socket only
+after `confirmed`; any failure undoes it. If the PIN is changed later, undo brings the old PIN back.
+
+Checked 2026-12-17: `test-pin-switch.py` on the PC (the switch, undo, and eight failures, all undone); on the phone `status` and
+`check` (software, `confirmed`), and the generator with the new tail: no units without the package, only
+`g3s-qtee-resident.service` with it; no file conflicts. Not run on the phone yet: the TEE check through systemd, the switch.
 

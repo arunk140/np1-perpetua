@@ -27,3 +27,21 @@ Installed 2026-12-17 from its repository (`/etc/pacman.d/droidloom.conf`, unsign
 phonewave's image builder adds it): droidloom-runtime/image 0.1.0-66, base 0.1.0-49 (about 2.5 GB).
 Kernel already has binder/binderfs. Configured for `arun`, renders on the Adreno through Mesa.
 Turned on from Settings (Android switch) or `droidloomctl start`.
+
+## Reported 2026-12-17, for the next build
+
+- **KDE Connect in DroidLoom is not seen by other devices.** It runs and listens on 1716 (tcp and udp), but in Android's own
+  network (`10.177.0.2`, behind NAT on `dlh1000`). DroidLoom's `forward` chain drops new connections from outside, and
+  broadcasts are not forwarded, so discovery cannot work in either direction. DroidLoom has no setting for it (cell.json,
+  `droidloomctl`). Options: let port 1716 through from Wi-Fi (rules in DroidLoom's table, which it makes anew at each start;
+  broadcasts need their packet type changed first), or the native `kdeconnect` package from Arch Linux ARM. Neither tried.
+- **The phone went down when a screen recording was started** (boot-fp4). Log ends at 17:00:12; the last files written, at
+  17:00:26, are three empty Mesa cache files of the user's, as a GL program that just started would leave (probably
+  `screen-record`; not proven). The next boot started at 17:06:27 (its first log lines say 16:59 because the clock was
+  still wrong). So about six minutes without writes: hang or crash screen. No kernel message survived. Suspect:
+  first use of the `qcom_iris` encoder, which this port never tested. Firmware region `0x8b200000` matches stock.
+  Next: turn on `systemd-pstore.service` (disabled now, so the crash's ramoops was lost), then repeat once with the kernel
+  log streamed to the PC, encoder alone first. **Do not record the screen until then.**
+- **Charging was not fast**: 1.2-1.4 A at 4.33 V into the battery, 5.2-6.1 W, at 82-84 %, 26-27 °C (17:57-18:05). What the
+  charger offered was not logged. `device/spacewar/charge-log.sh` records it; use it with the 33 W/PD charger below 50 %.
+
