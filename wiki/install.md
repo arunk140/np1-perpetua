@@ -62,3 +62,14 @@ Server = https://packages.denialwm.org/phone/$arch
 ```
 - Installing `phonewave-system`, which pulls in `phonewave-image` (the full phone set: Denial, `mesa-denial`, `vulkan-freedreno-denial`, `qrtr`/`rmtfs`/`tqftpserv`, NetworkManager, PipeWire and more). It leaves `usb0` to networkd, and SSH stays key-only on 10.77.71.2.
 - The first-start setup in Denial needs touch, and touch doesn't work yet. Phonewave's `first-user` can make the account over SSH instead (`first-user USERNAME FULL_NAME PHONE_NAME LANGUAGE TIME_ZONE`, with password and PIN on stdin).
+
+## 7. Installing phonewave-system, and Denial's first run (2026-12-17)
+- The first `pacman -S phonewave-system` failed with a **file conflict on `/usr/lib/phonewave-system/root`**: our rootfs script creates that marker so the early userspace boots the root, and the package ships it too. Fix: `pacman -S --overwrite /usr/lib/phonewave-system/root phonewave-system`. The package then owns the marker.
+- Installed: `denial 0.7.3-1`, `mesa-denial 27.0.0_devel.20261103`, `phonewave-system 2026.12.16.r53-2` and the rest of `phonewave-image`.
+- Phonewave's pacman hooks moved the repos into `/etc/pacman.d/denial.conf` (an `Include` before `[core]`) and added `phonewave-noextract.conf`. Our `NoExtract = usr/lib/modules/* boot/*` and `IgnorePkg = linux-aarch64` lines survived.
+- `first-user` refuses if any normal account exists, and ALARM ships `alarm` (uid 1000). We removed it with `userdel -r alarm`.
+- Account made over SSH: `first-user arun "Arun" spacewar en Asia/Kolkata`, with password and PIN on stdin (not recorded here). Groups: wheel, audio, input, render, video, dmail, gatekeeper. The SSH key was added to `/home/arun/.ssh/authorized_keys`.
+- `first-user --start` starts `denial.service` as `arun`.
+- **Denial runs**: Stagecraft on Vulkan ("Adreno 7c+ Gen 3" is how Mesa names this A660 variant), Impeller on Vulkan, DSI-1 1080×2400 at **120 Hz**. The panel won't switch to 90 or 60 Hz without a modeset, so for now Denial stays at 120.
+- Input devices: only `gpio-keys` (volume), `pmic_pwrkey` and `pmic_resin`. **No touchscreen** (no DT node for the FT3680).
+- The full journal is in `logs/install-first-denial-journal.txt` (not committed).
