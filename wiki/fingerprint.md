@@ -152,8 +152,11 @@ Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls ba
 - **keymaster64 answers (2026-12-17, boot-fp3).** `lookup keymaster64` → app id 1 (`keymaster`: not found, so ABL's copy
   registers as `keymaster64`). GET_VERSION → status 0, words `4 1 4 558`: TA 4.1, so the new CBOR commands apply, not the
   legacy ones. GET_HMAC_SHARING_PARAMS → status 0, {41: 32 B, 42: 32 B}, as decoded from the stock library.
-- Next: run `qseecom-secure-storage` and enroll a TEE PIN. This mounts `persist` writable and commits to RPMB, which
-  cannot be rolled back: ask first.
-- The lock PIN made by `first-user` is in phonewave's *software* provider (`/run/gatekeeper/software.sock`). The sensor
-  app cannot accept its tokens: it needs a PIN enrolled in the TEE's Gatekeeper. Denial prefers the hardware
-  provider's socket when both exist, so check the lock screen before enabling it.
+- **TEE PIN enrolled (2026-12-17, with the owner's go-ahead).** `systemctl start qseecom-secure-storage` (not enabled;
+  mounts `persist` rw), then `qseecom-gatekeeper-worker` run directly over pipes: enroll → 58-byte handle, verify →
+  69-byte token with our challenge and secure ID, all status 0. Three authenticated RPMB commits, result 0. No HMAC
+  sharing step was needed to get a token. The PIN is sent as plain digits, as Denial does.
+- State: `/var/lib/qseecom-gatekeeper/enrollment` (handle and SID). RPMB cannot be rolled back.
+- `/run/gatekeeper/worker.sock` was deliberately **not** created, so Denial still uses the software PIN.
+- Backups: `persist.img` (11:46) was stale: `nt_battery` had changed, the secure files under `data/` had not. The
+  copy from right before enrolling is `vault/spacewar/backup/parts/persist-before-tee-pin.img` (`08429350...`).
