@@ -105,3 +105,30 @@ commands are solved; the blocker to a real enroll is standing up Gatekeeper/keym
 
 Error names decoded from libgf_hal `err_table` (0x69a60, 305 entries): 1012 GENERIC, 1051 TA_DEAD,
 1058 INVALID_CHALLENGE, 1096 TOO_FAST, 1155 UI_DISAPPEAR.
+
+## Gatekeeper: which protocol this phone needs (2026-12-17, offline)
+
+Correction to the note above: nx809j's Gatekeeper worker does **not** fit. `keymaster64` here is **Keymaster 4.x**
+(`GK_NEW_*`, `computeSharedHmac`), not OneKeyMint. Read from stock `gatekeeper@1.0-impl-qti.so`,
+`libqtikeymaster4.so`, `libkeymasterdeviceutils.so`:
+
+| Command | Id | Request (CBOR map) | Reply (CBOR map) |
+|---|---|---|---|
+| GET_VERSION | 0x200 | none | raw words: status, TA major, TA minor, two more |
+| GET_HMAC_SHARING_PARAMS | 0x220e | none | 41: seed, 42: nonce |
+| COMPUTE_SHARING_HMAC | 0x220f | 43: 64 B (seed, nonce) per participant | 44: check |
+| Gatekeeper enroll | 0x21001 | 3 uid, 5 current handle, 7 current password, 8 new password | 6: handle |
+| Gatekeeper verify | 0x21002 | 3 uid, 4 challenge, 6 handle, 9 password | hw_auth_token fields |
+
+Frame: `u32 id` + CBOR; reply `i32 status`, `u32 length`, CBOR. The HAL falls back to older "legacy" ids
+(0x20e/0x20f) if TA major <= 4 and TA minor = 0. It also sends a 24-byte SET_VERSION at startup (not decoded).
+
+- phonewave's `gatekeeper/gatekeeper-qseecom.c` (vili) already has this enroll/verify codec with the same labels, but
+  talks to `/dev/qseecom_app`, which we don't have. Plan: that codec over `goodix/gatekeeper-qcomtee.c`'s connection,
+  plus the HMAC sharing step, which vili's backend does not do.
+- `device/spacewar/fingerprint/km41-probe.c`: sends only GET_VERSION and GET_HMAC_SHARING_PARAMS. No PIN, no key
+  agreement, no storage. Built on the phone at `~/build/km41-probe`. **Not run yet** (needs root).
+- A PIN enroll needs the storage service with `persist` mounted writable, and commits to **RPMB**, which cannot be
+  restored from a backup. `vault/spacewar/backup/parts/persist.img` passes its SHA-256 check.
+- SSH: the installed system's host key is `SHA256:11fx4AU8lVA52c5EL13UjDnVOjS8sIVUkQiSM48zYRE` (ed25519); the key
+  saved at 11:46 was the rescue's.
