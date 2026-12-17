@@ -1,14 +1,26 @@
 --- a/services/fingerprint/goodix/goodix-probe.c
 +++ b/services/fingerprint/goodix/goodix-probe.c
-@@ -6,6 +6,7 @@
+@@ -4,8 +4,10 @@
+  */
+ #define _GNU_SOURCE
  #include <errno.h>
++#include <pthread.h>
  #include <fcntl.h>
  #include <linux/tee_fp.h>
 +#include <linux/qcom_qseecom.h>
  #include <stdarg.h>
  #include <stdint.h>
  #include <stdio.h>
-@@ -102,11 +103,16 @@
+@@ -31,7 +33,7 @@
+ static int tee_call(int fd, unsigned long op, ...)
+ {
+     va_list ap; va_start(ap,op); void *p=va_arg(ap,void *); va_end(ap);
+-#ifdef GOODIX_PROBE_LIBRARY
++#ifndef GOODIX_PROBE_PLAIN /* storage_stop cancels its thread in here */
+     int old; pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, &old);
+     int ret = ioctl(fd, op, p), saved = errno;
+     pthread_setcanceltype(old, NULL); errno = saved;
+@@ -102,11 +104,16 @@
       * A zero here returns service error 1 on this signed application. */
      uint32_t offsets[4]={0,0,0,0},is64=1;
      int ret=-1;
@@ -27,7 +39,7 @@
      uint64_t ms=(uint64_t)time(NULL)*1000;
      memcpy(request+4,&ms,sizeof(ms));
      struct qcomtee_param p[]={in(request,64),in(response,64),in(offsets,16),in(&is64,4),
-@@ -115,6 +121,11 @@
+@@ -115,6 +122,11 @@
      if (invoke(app,"Goodix command",0,p,10)) goto done;
      if (p[5].ubuf.size<32) { fputs("Short response envelope\n",stderr); goto done; }
      memcpy(packet,mapping,size);
@@ -39,7 +51,7 @@
      printf("Goodix envelope_status=%d packet_status=%d\n",(int32_t)response[7],(int32_t)packet[3]);
      ret=response[7] ? (int32_t)response[7]:(int32_t)packet[3];
   done:
-@@ -144,8 +155,94 @@
+@@ -144,8 +156,104 @@
      }
      return 0;
  }
@@ -79,10 +91,8 @@
 +    size_t n=fread(token,1,69,f); int extra=fgetc(f)!=EOF;
 +    return pclose(f) || n!=69 || extra ? -1:0;
 +}
-+static int g3s_detect(struct qcomtee_object *root,struct qcomtee_object *app)
++static int g3s_steps(struct qcomtee_object *root,struct qcomtee_object *app,const char *spec)
 +{
-+    const char *spec=getenv("G3S_STEPS");
-+    if (!spec) spec="1002:9:32,1002:0:28,1002:1:44";
 +    char *copy=strdup(spec),*save=NULL; int ret=0; uint64_t challenge=0;
 +    for (char *step=strtok_r(copy,",",&save);step;step=strtok_r(NULL,",",&save)) {
 +        uint32_t packet[1024]={0}; unsigned t=0,c=0,n=0; int used=0,hat=0;
@@ -128,13 +138,42 @@
 +    free(copy);
 +    return ret;
 +}
++/* G3S_STDIN=1: one step list per line; each ends with "DONE result". */
++static int g3s_detect(struct qcomtee_object *root,struct qcomtee_object *app)
++{
++    const char *spec=getenv("G3S_STEPS"); char line[2048];
++    if (!getenv("G3S_STDIN"))
++        return g3s_steps(root,app,spec ? spec:"1002:9:32,1002:0:28,1002:1:44");
++    while (fgets(line,sizeof(line),stdin)) {
++        line[strcspn(line,"\n")]=0;
++        if (*line) printf("DONE %d\n",g3s_steps(root,app,line));
++    }
++    return 0;
++}
  static int identify(struct qcomtee_object *root,struct qcomtee_object *app)
  {
 +    if (getenv("G3S_DETECT")) return g3s_detect(root,app);
      /* SensorDetector::detectSensor: the last 16 bytes are gf_sensor_info.
       * Do not guess its fields until the hardware response is established.
       */
-@@ -286,7 +383,7 @@
+@@ -248,6 +356,7 @@
+     return status ? 1 : 0;
+ }
+ 
++#include "goodix-storage-cap.h"
+ #ifndef GOODIX_PROBE_LIBRARY
+ int main(int argc,char **argv)
+ {
+@@ -264,7 +373,7 @@
+     }
+     if (identity()) { fputs("No TEE fingerprint driver\n",stderr); return 1; }
+     setvbuf(stdout,NULL,_IONBF,0);
+-    int ret=1,control=-1;
++    int ret=1,control=-1; static struct goodix_storage storage;
+     struct qcomtee_object *root=NULL,*env=NULL,*loader=NULL,*app=NULL;
+     root=qcomtee_object_root_init("/dev/tee0",tee_call,NULL,NULL);
+     if (!root) goto done;
+@@ -286,7 +395,7 @@
          printf("goodixfp64 already loaded, ELF class=%u\n",arch);
          qcomtee_object_refs_dec(find[2].object);
          if (!transport) { fputs("Existing fingerprint session; refusing to change it\n",stderr); goto done; }
@@ -143,3 +182,85 @@
      else goto done;
      if (transport) { ret=0; goto done; }
      if (detect) {
+@@ -298,12 +407,14 @@
+         }
+         if (ioctl(control,TEE_FP_IOC_ENABLE_POWER)) { perror("Goodix power on"); goto done; }
+     }
++    if (getenv("FP_STORE") && storage_start(&storage,root,env,getenv("FP_STORE_LOCK"),getenv("FP_STORE"),true)) goto done;
+     app=load(root,loader,argv[2]);
+     if (!app) goto done;
+     ret=auth ? authentication_setup(root,loader,app):detect ? identify(root,app):query ? version(root,app):0;
+     if (invoke(app,"unload owned goodixfp64",2,NULL,0)) ret=1;
+  done:
+     if (app) qcomtee_object_refs_dec(app);
++    storage_stop(&storage);
+     if (control>=0) {
+         if (ioctl(control,TEE_FP_IOC_DISABLE_POWER)) { perror("Goodix power off"); ret=1; }
+         close(control);
+--- a/services/fingerprint/goodix/goodix-storage.h
++++ b/services/fingerprint/goodix/goodix-storage-cap.h
+@@ -35,22 +35,19 @@
+     unsigned char writable[8];
+ };
+ 
+-/* Which directory a TA path names: 0 calibration (read-only), 1 private
+- * store, -1 denied. The basename is copied to name. */
++/* Spacewar test store: a private copy of this unit's persist/goodix files.
++ * Every file the app names by one of these roots is read and written there,
++ * never on persist itself. 1 store, -1 denied. */
+ static int storage_name(const char *path,char name[80])
+ {
+-    static const char *calibration[]={"cali_data_0.so","cali_data_0.so.bak","cali_data_extra_0.so.bak"};
+-    static const char *persist[]={"/mnt/vendor/persist/goodix/","/persist/goodix/"};
++    static const char *roots[]={"/mnt/vendor/persist/goodix/","/persist/goodix/",
++        "/mnt/vendor/persist//goodix/","/data/vendor_de/0/fpdata/",GOODIX_TEMPLATE_ROOT};
+     if (!memchr(path,0,TZ_CM_MAX_NAME_LEN)) {errno=EINVAL;return -1;}
+-    for (size_t j=0;j<sizeof(persist)/sizeof(*persist);j++) {
+-        size_t n=strlen(persist[j]);
+-        if (strncmp(path,persist[j],n)) continue;
+-        for (size_t i=0;i<sizeof(calibration)/sizeof(*calibration);i++)
+-            if (!strcmp(path+n,calibration[i])) {snprintf(name,80,"%s",calibration[i]);return 0;}
+-    }
+-    size_t n=strlen(GOODIX_TEMPLATE_ROOT);
+-    if (strncmp(path,GOODIX_TEMPLATE_ROOT,n)) {errno=EACCES;return -1;}
+-    const char *base=path+n;size_t len=strlen(base);
++    const char *base=NULL;
++    for (size_t j=0;j<sizeof(roots)/sizeof(*roots);j++)
++        if (!strncmp(path,roots[j],strlen(roots[j]))) base=path+strlen(roots[j]);
++    if (!base) {errno=EACCES;return -1;}
++    size_t len=strlen(base);
+     if (!len || len>=64 || base[0]=='.') {errno=EACCES;return -1;}
+     for (size_t i=0;i<len;i++) {
+         char c=base[i];
+@@ -282,15 +279,17 @@
+     if (op==0 || op==1) {
+         const tz_gpfile_read_req_t *r=(void *)req;
+         size_t cap=op?sizeof(((tz_gpfile_write_req_t *)0)->buf):sizeof(((tz_gpfile_read_rsp_t *)0)->buf);
+-        if (r->offset<0 || r->count>cap || (uint64_t)r->offset+r->count>GOODIX_STORE_LIMIT) {errno=EINVAL;goto done;}
++        /* Stock libdrmfs moves at most one buffer and reports how much. */
++        uint32_t want=r->count>cap?(uint32_t)cap:r->count;
++        if (r->offset<0 || (uint64_t)r->offset+want>GOODIX_STORE_LIMIT) {errno=EINVAL;goto done;}
+         fd=storage_openat(s,r->pathname,op?O_RDWR|O_CREAT:O_RDONLY);
+         if (fd<0) goto done;
+         uint32_t moved=0;
+         if (op) {
+             const tz_gpfile_write_req_t *w=(void *)req;
+             if (w->backup && storage_backup(s,fd,r->pathname)) goto done;
+-            while (moved<r->count) {
+-                ssize_t n=pwrite(fd,w->buf+moved,r->count-moved,(off_t)r->offset+moved);
++            while (moved<want) {
++                ssize_t n=pwrite(fd,w->buf+moved,want-moved,(off_t)r->offset+moved);
+                 if (n<0 && errno==EINTR) continue;
+                 if (n<=0) goto done;
+                 moved+=(uint32_t)n;
+@@ -299,8 +298,8 @@
+             ((tz_gpfile_write_rsp_t *)mem)->num_bytes_written=moved;
+         } else {
+             tz_gpfile_read_rsp_t *o=mem;
+-            while (moved<r->count) {
+-                ssize_t n=pread(fd,o->buf+moved,r->count-moved,(off_t)r->offset+moved);
++            while (moved<want) {
++                ssize_t n=pread(fd,o->buf+moved,want-moved,(off_t)r->offset+moved);
+                 if (n<0 && errno==EINTR) continue;
+                 if (n<0) goto done;
+                 if (!n) break;

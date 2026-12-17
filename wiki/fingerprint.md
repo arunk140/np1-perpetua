@@ -209,4 +209,26 @@ Earlier notes here named `panel-raydium-rm692e5.c`; that one is the Fairphone 5'
 - Flashed to `boot_b` 2026-12-17, readback verified, boots to `running` with no failed units.
 - `device/spacewar/fingerprint/fp-light-test.py` (root, screen on) **passes**: the panel reports 4094 while lit and
   2375 (the requested level) after SET 0 and after the 3 s timeout. No panel or DSI errors in the kernel log.
-  This is the panel's own readback; how bright it looks and whether the sensor sees enough light is not measured.
+  This is the panel's own readback; the user also saw the
+  screen brighten (2026-12-17). Whether the sensor gets enough light is not measured yet.
+
+## Capture chain ready for a finger (2026-12-17)
+
+- Test: `fp-capture-test.py` (root, screen on and unlocked), with `fp-spot.c` (full-screen Wayland page: black, white disc
+  at the sensor, reports touches) and the probe's new `G3S_STDIN=1` mode (one step list per line).
+- It uses stock's **unlock** path, so no PIN, token or enrollment: 1000:1:48 authenticate (+0x1c group, +0x20 challenge),
+  light on, 150 ms, 1002:9 wake, 1002:3:40 capture (+0x1c retry, **+0x20 mode: 1 enroll, 2 unlock**), light off,
+  1001:2:156 authImage (+0x24 = 1, +0x55 = 0x02000000), 1000:8:28 cancel. The image stays in the app.
+- **Calibration**: without file access authImage answers **1060 INVALID_BASE**. The app reads
+  `/mnt/vendor/persist/goodix/` (`cali_data.so`, `caliParamsInfo.so`, `BMatrix.so`, `HLBMatrix.so`, `highflesh.so`,
+  `midbase.so`) through listeners 0x0a (stat/remove) and 0x7000 (read/write), over qcomtee `IRegisterListenerCBO`.
+  Templates: `/data/vendor_de/0/fpdata/finger_0_N.so` + `_bak`, `auth_token_0.so`.
+- phonewave's `goodix-storage.h` rejects GPFS requests above 500 KiB (EINVAL). Stock `libdrmfs` clamps them and reports the
+  short count, and the app asks again. **The rejection is dangerous**: after the failed reads the app removed
+  `BMatrix.so` and `caliParamsInfo.so` to rebuild them. That happened in our private copy only. Clamped in
+  `goodix-storage-cap.h`; a real worker must do the same.
+- The app may remove or rewrite calibration, so **never point it at `persist`**. The test uses `/var/lib/goodix-test/files`
+  (root, 0700), copied from `persist-before-tee-pin.img`. RPMB is not offered to it.
+- With the clamp: all start-up steps 0, no file changed, and authImage without a finger answers **1011 PREPROCESS_FAILED**,
+  the sensible answer to an empty picture.
+
