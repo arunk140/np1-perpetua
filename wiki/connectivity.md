@@ -72,3 +72,19 @@ Turned on from Settings (Android switch) or `droidloomctl start`.
   Left: at boot Android is up before Wi-Fi (about 25 s against 40 s), so an app's first search is lost, and Android does not see
   Wi-Fi networks change. Opening KDE Connect searches again.
 
+### Screen recording: the encoder alone resets the phone (2026-12-17, boot-fp5)
+
+- With the owner's OK, `v4l2-ctl` on `/dev/video1` (`qcom-iris-encoder`), log and driver calls streamed over USB
+  (`logs/iris-encoder-test1.log`, local). Opening works: power on, firmware loaded and booted. Encoding 640x480: the session opens, the
+  firmware answers, both queues start (driver state 4), then the phone resets within moments. So neither `screen-record` nor the GPU is needed.
+- The crash's console log survived this time (`/var/lib/systemd/pstore/console-ramoops-0` on the phone): it stops at the test's
+  marker, without a kernel error. The reset comes from below Linux (secure firmware or hypervisor).
+- Stock's node compared: same register base, firmware, clocks, preset register and non-secure stream ID `0x2180/0x20`. A second ID
+  (`0x2184`) is said to crash some SC7280 phones ([thread](https://www.mail-archive.com/linux-kernel@vger.kernel.org/msg2563946.html)), so one entry is right.
+- Main theory: the codec block is powered off between frames and loses what TrustZone programmed, such as its stream IDs
+  ([patch describing that](https://ratatoskr.run/lkml/2026/03/3490385/t); the tree already has its fix). Second: too little
+  clock or bandwidth once the driver scales down.
+- `device/spacewar/iris-encoder-test.patch`: module switches `test_no_collapse` and `test_max_power` to tell them apart without flashing.
+- Also seen: a [pending series](https://ratatoskr.run/linux-arm-msm/2026/08/17429833/t) says this block is IO-coherent and adds `dma-coherent`
+  to its node; ours lacks it. It explains wrong picture data more than a reset.
+

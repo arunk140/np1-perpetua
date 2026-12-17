@@ -1,0 +1,78 @@
+diff --git a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+index f6e9cbfcc..df0a00ae6 100644
+--- a/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
++++ b/drivers/media/platform/qcom/iris/iris_hfi_gen1_command.c
+@@ -6,6 +6,7 @@
+ #include "iris_hfi_gen1.h"
+ #include "iris_hfi_gen1_defines.h"
+ #include "iris_instance.h"
++#include "iris_vpu_common.h"
+ #include "iris_vpu_buffer.h"
+ 
+ static u32 iris_hfi_gen1_buf_type_from_driver(enum iris_buffer_type buffer_type)
+@@ -71,7 +72,7 @@ static int iris_hfi_gen1_sys_interframe_powercollapse(struct iris_core *core)
+ 	pkt->hdr.pkt_type = HFI_CMD_SYS_SET_PROPERTY;
+ 	pkt->num_properties = 1;
+ 	pkt->data[0] = HFI_PROPERTY_SYS_CODEC_POWER_PLANE_CTRL;
+-	hfi->enable = true;
++	hfi->enable = !iris_test_no_collapse;
+ 
+ 	ret = iris_hfi_queue_cmd_write_locked(core, pkt, pkt->hdr.size);
+ 	kfree(pkt);
+diff --git a/drivers/media/platform/qcom/iris/iris_power.c b/drivers/media/platform/qcom/iris/iris_power.c
+index 91aa21d40..565f5a819 100644
+--- a/drivers/media/platform/qcom/iris/iris_power.c
++++ b/drivers/media/platform/qcom/iris/iris_power.c
+@@ -132,6 +132,10 @@ int iris_scale_power(struct iris_inst *inst)
+ 		pm_runtime_put_autosuspend(core->dev);
+ 	}
+ 
++	/* Stay at what iris_vpu_power_on() set: top clock, top bandwidth. */
++	if (iris_test_max_power)
++		return 0;
++
+ 	ret = iris_scale_clocks(inst);
+ 	if (ret)
+ 		return ret;
+diff --git a/drivers/media/platform/qcom/iris/iris_vpu_common.c b/drivers/media/platform/qcom/iris/iris_vpu_common.c
+index bae0deac3..876e542a3 100644
+--- a/drivers/media/platform/qcom/iris/iris_vpu_common.c
++++ b/drivers/media/platform/qcom/iris/iris_vpu_common.c
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include <linux/iopoll.h>
++#include <linux/moduleparam.h>
+ #include <linux/pm_opp.h>
+ #include <linux/reset.h>
+ 
+@@ -315,8 +316,17 @@ int iris_vpu_power_on_hw(struct iris_core *core)
+ 	return ret;
+ }
+ 
++/* Test switches for the encoder reset on the Phone (1); not for release. */
++bool iris_test_no_collapse;
++module_param_named(test_no_collapse, iris_test_no_collapse, bool, 0644);
++bool iris_test_max_power;
++module_param_named(test_max_power, iris_test_max_power, bool, 0644);
++
+ int iris_vpu_set_hwmode(struct iris_core *core)
+ {
++	if (iris_test_no_collapse)
++		return 0;
++
+ 	writel(CORE_BRIDGE_SW_RESET | CORE_BRIDGE_HW_RESET_DISABLE,
+ 	       core->reg_base + CPU_CS_AHB_BRIDGE_SYNC_RESET);
+ 	writel(CORE_BRIDGE_HW_RESET_DISABLE, core->reg_base + CPU_CS_AHB_BRIDGE_SYNC_RESET);
+diff --git a/drivers/media/platform/qcom/iris/iris_vpu_common.h b/drivers/media/platform/qcom/iris/iris_vpu_common.h
+index 09799a375..a71d58b0d 100644
+--- a/drivers/media/platform/qcom/iris/iris_vpu_common.h
++++ b/drivers/media/platform/qcom/iris/iris_vpu_common.h
+@@ -44,4 +44,7 @@ u64 iris_vpu3x_vpu4x_calculate_frequency(struct iris_inst *inst, size_t data_siz
+ 
+ void iris_vpu_set_preset_registers(struct iris_core *core);
+ 
++extern bool iris_test_no_collapse;
++extern bool iris_test_max_power;
++
+ #endif
