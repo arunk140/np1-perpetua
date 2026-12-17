@@ -7,6 +7,7 @@ Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua main
 - [denial.md](denial.md) — Denial project: what it is, repos, install/porting docs
 - [perpetua.md](perpetua.md) — Linux Perpetua kernel: layout, build, boot chains, add-device rules
 - [build.md](build.md) — how the kernel, rescue ramdisk and boot image are built (`tools/build-boot.sh` does it all)
+- [install.md](install.md) — how Arch Linux ARM and Denial were installed, and how to undo it
 - [boot-log.md](boot-log.md) — what each test boot showed
 - [plan.md](plan.md) — draft porting plan
 - [links.md](links.md) — all collected links, by category

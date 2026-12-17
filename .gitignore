@@ -10,3 +10,4 @@ vault
 *.log
 logs
 release-spacewar
+.rootfs.*
