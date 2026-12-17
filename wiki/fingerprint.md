@@ -52,3 +52,20 @@ Started 2026-12-17.
 - Sensor init (472 B screen/SDC), algorithm init (484 B), capture, enroll/verify; factory calibration
   from `persist` (read-only).
 - `/dev/fp_illumination` in `panel-raydium-rm692e5.c` (local high brightness under the finger).
+
+## Stock command sizes (libgf_hal `HalBase::invokeCommand` callers)
+
+| Function | Spacewar | ivan G3S |
+|---|---|---|
+| Sensor wakeup / sleep, cancel, postEnroll | 32 / 28, 28, 28 | same |
+| SensorDetector::detectSensor | 44 | 76 |
+| Sensor::captureImage | 40 | 72 |
+| preEnroll / enroll / authenticate | 40 / 108 / 48 | 72 / 140 / 72 |
+| enumerate / remove / saveTemplates / setActiveGroup | 112 / 120 / 36 / 288 | 144 / 152 / 68 / 320 |
+| SZAlgo::init | 180 | 484 |
+| SZSensor::init | 728 | 472 |
+| SZAlgo::enrollImage / authImage | 48 / 156 | 76 / 216 |
+
+Most packets with a payload are exactly 32 B shorter than ivan's (a field ivan's Trustonic build adds?);
+the two init packets differ outright and need their fields read from `SZSensor::init` / `SZAlgo::init`.
+Disassembly: `llvm-objdump -d -C libgf_hal.so`; command table script in the session scratchpad (cmds.py).
