@@ -73,3 +73,6 @@ Server = https://packages.denialwm.org/phone/$arch
 - **Denial runs**: Stagecraft on Vulkan ("Adreno 7c+ Gen 3" is how Mesa names this A660 variant), Impeller on Vulkan, DSI-1 1080×2400 at **120 Hz**. The panel won't switch to 90 or 60 Hz without a modeset, so for now Denial stays at 120.
 - Input devices: only `gpio-keys` (volume), `pmic_pwrkey` and `pmic_resin`. **No touchscreen** (no DT node for the FT3680).
 - The full journal is in `logs/install-first-denial-journal.txt` (not committed).
+
+## 8. SSH after phonewave-system
+- Phonewave's sshd config listens only on 10.77.71.2 and allows keys only. **Root key login is now refused**, even though `/root/.ssh/authorized_keys` is still there (not looked into yet). Log in as `arun` with the same key, and use `sudo` for root.

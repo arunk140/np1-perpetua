@@ -23,3 +23,10 @@ Its boot ROM waits for the host to load firmware into RAM after every reset. Tha
 
 ## Log
 - 2026-12-17, attempt 1 (boot image sha256 `fc49e387…`, with L3C forced to 3.3 V): **froze early in boot** at about 0.47 s, after `994000.serial: ttyMSM0`. No USB. The kernel config matched the previous kernel except for the new driver, so the cause is in the DT changes. Next: L3C fixed at the stock 3.008 V (image `2c482202…`, saved as `vault/spacewar/boot-history/boot-touch-3v0.img`). The previous good image is saved as `boot_b-touch-before.img` (`69306bb5…`).
+- 2026-12-17, attempt 2: RAM-booted (`fastboot boot` from the ABL) with L3C at 3.008 V. **Touch works.** `focaltech-ft3680 spi13.0: FT3680 running, firmware loaded (119284 bytes)`; input3 "FocalTech FT3680 Touchscreen". Denial picked it up straight away. Then written to `boot_b` over SSH (dd, readback `2c482202…`).
+- So L3C at 3.3 V froze the boot. Keep it at the stock 3.008 V.
+- Kernel patch: `patches/0006-Input-add-FocalTech-FT3680-SPI-touchscreen-enable-it.patch`.
+
+## Recovering from a bad boot image
+1. Force it off: power + volume-up for about 15 s. Hold volume-down while powering on to reach the ABL fastboot (product `Spacewar`, no `denial-install` variable).
+2. `fastboot boot <image>` RAM-boots it and writes nothing. Once it works, write it to `boot_b` from the running system.
