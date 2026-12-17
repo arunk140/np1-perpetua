@@ -5,7 +5,7 @@
 - The USB-C switch at i2c-1 0x42 (`fcs,fsa4480`, ID register reads `0xf1`) missed its first ID read at
   boot (`FSA4480 not found`, -ENODEV). Without it the altmode driver stayed deferred and UCSI timed out
   ("failed to reset PPM"). Binding it again by hand brought up altmode and UCSI (`/sys/class/typec/port0`
-  with a partner). Fix: patch 0012 retries the read five times, 10 ms apart (boot-usbc1.img).
+  with a partner). Fix: patch 0012 retries the read five times, 10 ms apart (boot-usbc1.img, d12c6a0b…, on boot_b). Confirmed after reboot: switch bound at boot, port0 + partner, UCSI charger device `ucsi-source-psy-pmic_glink.ucsi.01`, dmail and modem up at boot.
 - Charging is done by the ADSP's charger firmware (`qcom-battmgr`), which works. On the PC's USB 2 port
   the phone sees SDP and a 100 mA input limit (power_operation_mode `default`, no PD), so it barely
   charges there. Use a wall charger to check fast charging/PD.
