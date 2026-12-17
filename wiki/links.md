@@ -16,7 +16,7 @@
 - **Spacewar Archive** (stock OTA images per build, split per partition): https://github.com/spike0en/Spacewar_Archive. Index: https://nothingarchive.tech/docs/firmware (mirror: https://spike0en.github.io/nothing_archive/docs/firmware)
 - Stock fastboot ROM 3.0 (for backups and restore): https://sourceforge.net/projects/nothingphone-1-rom/files/FastbootROM/
 - Unlock guide (XDA): https://xdaforums.com/t/nothing-phone-1-unlock-root-guide-howto.4470155
-- Ubuntu Touch device page (Halium 11, 5.4 kernel): https://devices.ubuntu-touch.io/device/spacewar/
+- Ubuntu Touch device page (Halium 11, 5.4 kernel): https://devices.ubuntu-touch.io/device/spacewar/ (Halium: Android kernel + libhybris. Almost everything works there, so it is a reference for which hardware needs what, not code we can reuse on mainline)
   - UT device tree (Nonta72, Halium 11, based on the Fairphone 5 port): https://github.com/Nonta72/nothing-spacewar
   - UBports GitLab device and kernel: https://gitlab.com/ubports/porting/community-ports/android11/nothing-phone-1/
 
