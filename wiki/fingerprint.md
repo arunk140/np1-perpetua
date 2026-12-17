@@ -69,3 +69,19 @@ Started 2026-12-17.
 Most packets with a payload are exactly 32 B shorter than ivan's (a field ivan's Trustonic build adds?);
 the two init packets differ outright and need their fields read from `SZSensor::init` / `SZAlgo::init`.
 Disassembly: `llvm-objdump -d -C libgf_hal.so`; command table script in the session scratchpad (cmds.py).
+
+## Startup sequence works (2026-12-17, boot-fp2)
+
+All in the stock 32-bit envelope, status at +0x1c = 0:
+
+| Step | target:cmd:size | Request fields | Reply |
+|---|---|---|---|
+| wakeup | 1002:9:32 | none | +0x1c = 1 |
+| init-detect | 1002:0:28 | none | |
+| detect | 1002:1:44 | none | +0x20: 9, 224, 192 (chip type?, image w x h?) |
+| SZSensor::init | 1002:2:728 | +0x2d4 = isDeviceUnlocked (1: bootloader unlocked) | 432 B sensor config at +0x20 (HAL keeps it), module id `P3N922` + OTP at +0x1d0 |
+| SZAlgo::init | 1001:0:180 | +0x24 = 1 | +0x28 = 60, +0x2c = 41 (HAL keeps +0x24/+0x28) |
+
+Headers come from libgf_hal rodata (`0x19050` → 1002:2, `0x19230` → 1001:0). No finger, no lighting
+and no calibration files were needed for these. Test tool: the phone's patched probe copy
+(`STOCK_ENV=32 G3S_DETECT=1 G3S_STEPS="t:c:size[:off=byte],..." goodix-probe --identify goodixfp64.elf`).
