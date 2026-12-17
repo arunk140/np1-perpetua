@@ -4,7 +4,7 @@
 Speaks to the worker as phonewave's fingerprint helper does, with a copy of the
 test print under STORE/worker. No PIN, nothing installed. The orange ring asks
 for a finger that is not enrolled. --no-finger compares an empty sensor.
-Prints no finger id.
+--same compares ten touches of the enrolled finger. Prints no finger id.
 """
 import os, sys, time
 from fp_common import *
@@ -13,7 +13,7 @@ NO_FINGER = "--no-finger" in sys.argv
 WORKER = B + "g3sq/out/g3s-qtee-worker-test"
 APP = STORE + "worker/goodixfp64.elf"
 SOCKET = "/run/phonewave-fingerprint/worker.sock"
-ORDER = ["nothing"] * 3 if NO_FINGER else ["other", "other", "other", "same", "same", "other", "same"]
+ORDER = ["nothing"] * 3 if NO_FINGER else ["same"] * 10 if "--same" in sys.argv else ["other", "other", "other", "same", "same", "other", "same"]
 
 
 def rec(child, what, timeout=10):

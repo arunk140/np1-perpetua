@@ -310,7 +310,18 @@ Built and tested from `~/build` on the phone, **not installed**. `patches-phonew
 
 For these checks the storage service ran with `persist` mounted read-only, so nothing in secure storage changed.
 
-- **Not tested yet**: a real touch through the worker (`fp-worker-test.py`), enrolling through the worker, the installed
-  units, Denial's light request.
+- **Not tested yet**: enrolling through the worker, the installed units, Denial's light request.
 - Settings for the boot image tail wait in `device/spacewar/fingerprint/tail-staged/` (no `dim_layer` yet).
 
+
+### Touches through the worker (2026-12-17, `fp-worker-test.py`)
+
+| Touch | Result | Light on to answer |
+|---|---|---|
+| Not enrolled, 4 of 4 | 1008, no match | 365 to 407 ms |
+| Enrolled, first two | match | 329 and 342 ms |
+| Enrolled, last one | **1008, no match** | 384 ms |
+
+- The one rejection is unexplained: placement, another finger, or the print itself. `finger_0_0.so` was not rewritten during
+  the run, so the stored print did not change. `fp-worker-test.py --same` (ten touches of the enrolled finger) measures it.
+- The worker now logs the status of the update the app makes after a match (1000:12).

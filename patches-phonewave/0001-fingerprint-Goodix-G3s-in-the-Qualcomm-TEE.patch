@@ -1,7 +1,7 @@
 From 8f9ce8f018f7f5f8d2ed24afb0d94c657de13502 Mon Sep 17 00:00:00 2001
 From: Arun Khanchandani <arunk140@gmail.com>
 Date: Thu, 17 Dec 2026 15:14:00 +0530
-Subject: [PATCH] fingerprint: Goodix G3s in the Qualcomm TEE
+Subject: [PATCH 1/2] fingerprint: Goodix G3s in the Qualcomm TEE
 
 g3s-worker gets a second TEE backend, built as g3s-qtee-worker, for the
 Nothing Phone (1). The app's GPFS listener is shared with
