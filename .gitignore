@@ -11,3 +11,4 @@ vault
 logs
 release-spacewar
 .rootfs.*
+__pycache__/
