@@ -320,8 +320,8 @@ For these checks the storage service ran with `persist` mounted read-only, so no
 |---|---|---|
 | Not enrolled, 4 of 4 | 1008, no match | 365 to 407 ms |
 | Enrolled, first two | match | 329 and 342 ms |
-| Enrolled, last one | **1008, no match** | 384 ms |
+| Last one, 1008 | no match, 384 ms: the user confirmed it was a finger that is not enrolled |
 
-- The one rejection is unexplained: placement, another finger, or the print itself. `finger_0_0.so` was not rewritten during
-  the run, so the stored print did not change. `fp-worker-test.py --same` (ten touches of the enrolled finger) measures it.
+- So all 7 answers were right: 5 of 5 other fingers refused, 2 of 2 enrolled touches matched. A functional check, not a
+  false-accept or false-reject rate; `fp-worker-test.py --same` compares ten enrolled touches if that is ever needed.
 - The worker now logs the status of the update the app makes after a match (1000:12).
