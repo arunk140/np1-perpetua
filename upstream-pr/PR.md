@@ -1,9 +1,3 @@
-<!--
-Title:
-devices: spacewar: Add the Nothing Phone (1) (SM7325)
-Fill the BUILD/CHECK/HASH markers from the final run before opening.
--->
-
 This series adds the Nothing Phone (1) (`spacewar`, Qualcomm SM7325 / Snapdragon 778G+, model A063) to `perpetua/v7.3`. Mainline already has `sm7325-nothing-spacewar.dts`. The series adds:
 - its handoff description
 - the drivers this tree was missing for it: the FocalTech FT3680 touchscreen and the Awinic AW21018 Glyph LED driver (the latter written by notrealOS)
@@ -55,7 +49,7 @@ On the phone, every boot of this kernel shows the empty `/sys/firmware/devicetre
 
 ## Build and checks
 
-Base `3f760a0959937f11f4a8e52587633eee51fa2f71`, topic `HASH`, clang 22.1.8.
+Base `3f760a0959937f11f4a8e52587633eee51fa2f71`, topic `6716323521faaa1022b1cff43640b21474b3ffcf`, clang 22.1.8.
 
 ```text
 $ ARCH=arm64 LLVM=1 devices/config spacewar "$OUT"
@@ -157,7 +151,20 @@ These touch code other devices build:
 - `visionox-rm692e5`: only the Nothing Phone (1) uses this panel.
 - `qcom-spmi-haptics`: the `FF_RUMBLE` effect is new. The FIFO voltage cap also applies on aston, infiniti, pudding, rtwo and vili; a buffer above twice their `qcom,vmax-microvolt` now plays at the cap.
 
-SHARED-CHECKS I could test none of the other boards on hardware.
+I checked all 21 other devices on the build machine, not on hardware. For each one I:
+1. ran `devices/config`
+2. built its dtb
+3. compiled the changed C files its configuration enables, with `W=1`
+4. ran `devices/check <device> OBJDIR 3f760a095`
+
+Results:
+- Every dtb builds, and the changed files compile with no warnings for every device.
+- The code checks (board checks, included code, module parameters, `.inc` files) pass for every device.
+- ai2202 and hawao pass completely.
+- The other devices fail dt-schema only on nodes of their own trees. Examples: barbet's pinctrl, erhai's aw88261 supplies, infiniti's `oneplus,project-info`, the MediaTek devices' clocks, and the tree-wide `chosen: fdt-handoff` finding on devices without a `dt-schema.known`.
+- These findings can't come from this series. It changes only `sm7325-nothing-spacewar.dts`, adds three new bindings, and adds one compatible to `qcom,sm8250.yaml`, so every other device's dtb is the same as on the base.
+
+I could test none of the other boards on hardware.
 
 ## AI use and testing limits
 
