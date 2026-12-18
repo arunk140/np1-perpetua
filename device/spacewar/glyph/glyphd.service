@@ -1,0 +1,12 @@
+[Unit]
+Description=Glyph lights: notifications, charging, calls, torch
+After=dbus.socket
+ConditionPathExists=/sys/class/leds/glyph:dot
+
+[Service]
+ExecStart=/usr/local/lib/spacewar/glyphd
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

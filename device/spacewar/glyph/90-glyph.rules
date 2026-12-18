@@ -1,0 +1,2 @@
+# The Glyph lights: the video group (the phone's user) may set their brightness, as for the backlight.
+SUBSYSTEM=="leds", KERNEL=="glyph:*", RUN+="/bin/chgrp video /sys%p/brightness", RUN+="/bin/chmod g+w /sys%p/brightness"

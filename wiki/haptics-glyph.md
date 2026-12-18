@@ -59,3 +59,36 @@
     in table order, then all at once for 3 s (repeated slower at 13:17).
     **User confirmed: all three buzzes felt, all zones lit as named and in
     order.** Vibration and Glyph work.
+
+## Glyph in daily use: `glyphd` (2026-12-18)
+Files in `device/spacewar/glyph/`; on the phone:
+
+| File | Phone path |
+|---|---|
+| `glyphd` (Python, PyGObject) | `/usr/local/lib/spacewar/glyphd` |
+| `glyphd.service` (user service, enabled for arun) | `/etc/systemd/user/glyphd.service` |
+| `90-glyph.rules` (brightness writable by group `video`) | `/etc/udev/rules.d/90-glyph.rules` |
+| `glyphctl` (`glyphctl torch [on\|off]`) | `/usr/local/bin/glyphctl` |
+| `glyph-torch.desktop` ("Glyph Light" in the app list) | `/usr/local/share/applications/` |
+
+Installed `python-gobject` with pacman (the `gi` folder already there belongs to at-spi2-core
+and has no `gi.repository`).
+
+What it does (levels out of 4095; the user asked for brighter than the 600 of the tests):
+- **Notification**: rings + dot at 3000 for 0.8 s. Then, if the screen is off, the dot blinks
+  (2000, 0.25 s every 3 s) until the screen is next on (`/sys/class/drm/card0-DSI-1/dpms`, polled
+  every second). Skipped: replacements (`replaces_id` ≠ 0), `transient`, urgency low,
+  `suppress-sound`. It sees `Notify` through a D-Bus monitor connection and reads only the hints.
+- **Charging** (UPower DisplayDevice state charging / full / pending): the bar fills from the
+  bottom (bar-8) at 1200, one segment per 12.5 % rounded up.
+- **Incoming call** (dmail `Voice1.Calls`, state `incoming`/`waiting`): rings chase at 3000, 0.25 s each.
+- **Torch**: every zone at 4095; `org.spacewar.Glyph1.SetTorch`/`ToggleTorch` on the session bus.
+- Off: `systemctl --user disable --now glyphd`.
+
+Gotcha: a GDBus filter that returns `None` for every message also eats the bus's reply to
+`BecomeMonitor`, and the call never returns. Only the watched `Notify` calls may be dropped.
+
+Tested: `test-frames.py` (patterns, on the PC); on the phone a normal notification flashed the
+rings and dot at 3000 for < 1.2 s, a low-urgency one did nothing, torch on/off went 4095/0.
+Not yet seen: the blink with the screen off, charging (the phone read "discharging" on USB),
+calls (no SIM), Android app notifications through DroidLoom.

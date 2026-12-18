@@ -1,0 +1,14 @@
+#!/bin/sh
+# glyphctl torch [on|off]   toggle, or set, the Glyph torch (glyphd)
+set -eu
+call() { gdbus call --session --dest org.spacewar.Glyph1 --object-path /org/spacewar/Glyph1 --method "org.spacewar.Glyph1.$@" >/dev/null; }
+case "${1:-}" in
+torch)
+	case "${2:-}" in
+	on) call SetTorch true ;;
+	off) call SetTorch false ;;
+	"") call ToggleTorch ;;
+	*) echo "usage: glyphctl torch [on|off]" >&2; exit 2 ;;
+	esac ;;
+*) echo "usage: glyphctl torch [on|off]" >&2; exit 2 ;;
+esac
