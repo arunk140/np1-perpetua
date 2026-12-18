@@ -1,0 +1,13 @@
+drm/panel: visionox-rm692e5: fingerprint illumination for Nothing Phone (1)
+
+The optical sensor under this panel needs light while a finger is down.
+Stock's display driver writes the panel's fingerprint level (DBV 0xffe,
+qcom,mdss-dsi-bl-hbm-level) for the whole panel; there are no local
+commands. Provide that as /dev/fp_illumination, modelled on ams643ag01,
+for nothing,rm692e5-spacewar only. Backlight writes wait while the sensor
+is lit.
+
+Also keep MIPI_DSI_MODE_LPM consistent when a brightness transfer fails.
+
+Assisted-by: Claude:claude-opus-5-5
+
