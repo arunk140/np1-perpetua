@@ -1,0 +1,186 @@
+From 9bc5cf11a245991684ea238407dbd3bdc1a1ff2f Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Fri, 18 Dec 2026 13:11:44 +0530
+Subject: [PATCH 19/19] arm64: dts: qcom: sm7325-nothing-spacewar: haptics and
+ Glyph lights
+
+Enable the PM7325B haptics block with the stock LRA's peak voltage
+(sqrt(2) x 1.27 V RMS) and its 5880 us resonance period, and describe
+the AW21018 that drives the Glyph lights, powered through GPIO 18.
+Build both drivers as modules.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../boot/dts/qcom/sm7325-nothing-spacewar.dts | 128 +++++++++++++++++-
+ devices/spacewar/kernel.config                |   5 +
+ 2 files changed, 132 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+index ac59324ec..40f2d527f 100644
+--- a/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
++++ b/arch/arm64/boot/dts/qcom/sm7325-nothing-spacewar.dts
+@@ -1093,7 +1093,118 @@ &i2c1 {
+ 	clock-frequency = <100000>;
+ 	status = "okay";
+ 
+-	/* awinic,aw21018 (Glyph LED) @ 20 */
++	/*
++	 * Glyph lights. Stock: aw210xx_led@20 in the yupik-qrd overlay. Channel
++	 * names and per-channel scaling from notrealOS; bar-1..8 run top to
++	 * bottom (channels 7, 14, 13, 9, 11, 8, 10, 12). Channels 5 and 17
++	 * are not used.
++	 */
++	led-controller@20 {
++		compatible = "awinic,aw21018";
++		reg = <0x20>;
++		enable-gpios = <&tlmm 18 GPIO_ACTIVE_HIGH>;
++		pinctrl-0 = <&glyph_en_default>;
++		pinctrl-names = "default";
++		awinic,global-current = <0x20>;
++		#address-cells = <1>;
++		#size-cells = <0>;
++
++		led@0 {
++			reg = <0>;
++			label = "glyph:diagonal";
++			awinic,scaling = <0x44>;
++		};
++
++		led@1 {
++			reg = <1>;
++			label = "glyph:ring-1";
++			awinic,scaling = <0x90>;
++		};
++
++		led@2 {
++			reg = <2>;
++			label = "glyph:ring-2";
++			awinic,scaling = <0x90>;
++		};
++
++		led@3 {
++			reg = <3>;
++			label = "glyph:ring-3";
++			awinic,scaling = <0xd6>;
++		};
++
++		led@4 {
++			reg = <4>;
++			label = "glyph:ring-4";
++			awinic,scaling = <0x3e>;
++		};
++
++		led@6 {
++			reg = <6>;
++			label = "glyph:camera";
++			awinic,scaling = <0xb2>;
++		};
++
++		led@7 {
++			reg = <7>;
++			label = "glyph:bar-1";
++			awinic,scaling = <0x06>;
++		};
++
++		led@8 {
++			reg = <8>;
++			label = "glyph:bar-6";
++			awinic,scaling = <0x06>;
++		};
++
++		led@9 {
++			reg = <9>;
++			label = "glyph:bar-4";
++			awinic,scaling = <0x06>;
++		};
++
++		led@10 {
++			reg = <10>;
++			label = "glyph:bar-7";
++			awinic,scaling = <0x06>;
++		};
++
++		led@11 {
++			reg = <11>;
++			label = "glyph:bar-5";
++			awinic,scaling = <0x06>;
++		};
++
++		led@12 {
++			reg = <12>;
++			label = "glyph:bar-8";
++			awinic,scaling = <0x06>;
++		};
++
++		led@13 {
++			reg = <13>;
++			label = "glyph:bar-3";
++			awinic,scaling = <0x06>;
++		};
++
++		led@14 {
++			reg = <14>;
++			label = "glyph:bar-2";
++			awinic,scaling = <0x06>;
++		};
++
++		led@15 {
++			reg = <15>;
++			label = "glyph:dot";
++			awinic,scaling = <0x06>;
++		};
++
++		led@16 {
++			reg = <16>;
++			label = "glyph:red";
++			awinic,scaling = <0x46>;
++		};
++	};
+ 
+ 	typec-mux@42 {
+ 		compatible = "fcs,fsa4480";
+@@ -1307,6 +1418,14 @@ kypd_volp_n: kypd-volp-n-state {
+ 	};
+ };
+ 
++&pm8350b_haptics {
++	/* Stock: 1.27 V RMS LRA, so a peak of sqrt(2) x 1.27 V; 170 Hz */
++	qcom,vmax-microvolt = <1800000>;
++	qcom,lra-period-us = <5880>;
++
++	status = "okay";
++};
++
+ &pm8350c_flash {
+ 	status = "okay";
+ 
+@@ -1678,6 +1797,13 @@ &tlmm {
+ 	/* 56-59: Fingerprint reader (SPI) */
+ 	gpio-reserved-ranges = <56 4>;
+ 
++	glyph_en_default: glyph-en-default-state {
++		pins = "gpio18";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
+ 	bt_uart_sleep_cts: bt-uart-sleep-cts-state {
+ 		pins = "gpio28";
+ 		function = "gpio";
+diff --git a/devices/spacewar/kernel.config b/devices/spacewar/kernel.config
+index 25380e317..674ff5174 100644
+--- a/devices/spacewar/kernel.config
++++ b/devices/spacewar/kernel.config
+@@ -32,3 +32,8 @@ CONFIG_TEE_FP=m
+ CONFIG_QCOMTEE_SHM_BELOW_4G=y
+ # keymaster64 (Gatekeeper) is a legacy QSEECOM app on this QTEE 5.11
+ CONFIG_QCOM_QSEECOM_APP=m
++
++# Vibration: the PM8350B (PM7325B) haptics block drives the LRA motor
++CONFIG_INPUT_QCOM_SPMI_HAPTICS=m
++# Glyph lights: Awinic AW21018 on I2C1
++CONFIG_LEDS_AW21018=m
+-- 
+2.56.1
+

@@ -1,0 +1,52 @@
+# Vibration and Glyph lights
+
+## Vibration (PM7325B / PM8350B haptics)
+- The motor is an LRA (linear resonant actuator) driven by the haptics block of
+  the PM7325B power chip (`pm8350b_haptics`, SPMI SID 3, `0xf000`/`0xf100`).
+- Linux Perpetua already has a driver, `qcom-spmi-haptics`, but it was not built
+  and the device tree left the block disabled. Before this, `hapticd` logged
+  nothing to drive and DroidLoom said "the host has no vibrator".
+- Stock settings (Nothing's `dtbo.img`, yupik QRD overlays, all identical):
+  `qcom,lra-period-us = 5880` (170 Hz), `qcom,Vrms_mv = 1270`, normal effects
+  at `wf-vmax-mv = 3600`, global limit `vmax-mv = 9150`.
+- We use `qcom,vmax-microvolt = 1800000`: the binding asks for √2 × V(RMS) =
+  1.80 V. notrealOS uses 2.0 V, the Xiaomi vili 1.65 V with the same period.
+- Driver changes (kernel patch 0017):
+  - **FF_RUMBLE**: `hapticd`, feedbackd and SDL all play a rumble; the driver
+    only took constant/periodic effects. A rumble now plays the stronger
+    magnitude as a constant sine.
+  - **Voltage cap**: raw FIFO waveforms (`FF_CUSTOM`) carried their own peak
+    voltage, up to 10 V, chosen by any program that can open the device. Now
+    capped at twice the rated peak (3.6 V, what the stock effects use).
+- `hapticd` finds the motor by itself (`70-hapticd-builtin.rules` tags a
+  force-feedback input not on USB/Bluetooth). Do not configure stored
+  `effects` for it: this driver's `FF_CUSTOM` is raw samples, not a wavetable
+  index (it rejects hapticd's one-value request anyway).
+
+## Glyph lights (Awinic AW21018)
+- I2C1 (`qupv3_se1`, same bus as the FSA4480), address `0x20`. Powered by
+  GPIO 18 (stock: `output-high`). Chip ID register `0x70` reads `0x02`.
+- Before the new boot image GPIO 18 was low, so the chip did not answer
+  (`i2cget -y 1 0x20 0x70` → read failed). Expected.
+- Mainline has no AW21018 driver (`leds-aw200xx` is a different family). We
+  carry notrealOS's `leds-aw21018.c` (GPL-2.0-only, credited in the file) as
+  kernel patch 0018. 12-bit brightness (0–4095), one LED device per channel.
+- Device tree (patch 0019): channel names and per-channel scaling from notrealOS.
+  LEDs appear as `/sys/class/leds/glyph:<zone>`:
+
+| Channel | Name | | Channel | Name |
+|---|---|---|---|---|
+| 0 | diagonal | | 9 | bar-4 |
+| 1–4 | ring-1 … ring-4 | | 10 | bar-7 |
+| 6 | camera | | 11 | bar-5 |
+| 7 | bar-1 (top) | | 12 | bar-8 (bottom) |
+| 8 | bar-6 | | 13 | bar-3 |
+| 14 | bar-2 | | 15 | dot |
+| 16 | red (recording dot) | | 5, 17 | not used |
+
+- Denial has no Glyph service yet. What the lights should do (notifications,
+  charging, ringing) is the next decision.
+
+## Status
+- 2026-12-18: drivers and device tree written, boot image built.
+  Not yet flashed or tested on the phone.

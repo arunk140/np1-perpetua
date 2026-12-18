@@ -15,6 +15,7 @@ Goal: get Denial Mobile (Flutter-native Wayland compositor + Linux Perpetua main
 - [modem.md](modem.md) — modem boots via dmail, IMEIs valid, no SIM to test calls/data
 - [connectivity.md](connectivity.md) — USB-C switch fix, charging, hotspot, DroidLoom
 - [fingerprint.md](fingerprint.md) — Goodix optical sensor in QTEE; bring-up in progress
+- [haptics-glyph.md](haptics-glyph.md): vibration motor (PM7325B haptics) and Glyph lights (AW21018)
 - [boot-log.md](boot-log.md) — what each test boot showed
 - [plan.md](plan.md) — draft porting plan
 - [links.md](links.md) — all collected links, by category
