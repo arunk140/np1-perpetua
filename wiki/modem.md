@@ -25,3 +25,11 @@ it has written them; harmless.
 
 Registration, calls, SMS, mobile data (`dmailctl data up APN`), VoLTE (`[ims]` in device.toml, not set).
 Partition backups of the EFS: `vault/spacewar/backup/parts/{modemst1,modemst2,fsg,fsc,persist}.img`.
+
+## GPS (2026-12-18)
+- dmail drives the modem's GNSS engine over QMI LOC (`dmailctl location`, up to 15 min).
+- Indoors, on boot-fp6: engine unlocks, time injected, session starts, 26 satellites predicted
+  (orbit data present), **0 tracked** in 90 s; only the network's coarse position (±1090 km).
+  Most likely just indoors. Stock dtbo has no GNSS/LNA node: the modem runs the antenna path.
+- GeoClue is installed but inactive until a client asks; dmail feeds it through its NMEA socket.
+- Next: run `dmailctl location` with the phone by a window or outside (Wi-Fi SSH).

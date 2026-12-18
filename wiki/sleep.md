@@ -26,3 +26,7 @@ and idle suspend in Denial). Not done yet: power use asleep and wake from calls/
 - Suspending underneath Denial (rtcwake from SSH) leaves Denial believing the output is off; the kernel
   console shows through until the power button is pressed.
 - `console_suspend=N` (debugging) prints kernel messages on that console after resume.
+
+## User checks (2026-12-18)
+Auto-rotate and all sensors, Android audio and btop confirmed working by the user on boot-fp6;
+the 18:54 failed PIN check was the user. Video playback not yet tried.
