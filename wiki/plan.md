@@ -8,4 +8,4 @@
 6. Port the useful notrealOS fixes properly (in-tree drivers and DT changes upstream-style) for cameras, Glyph and audio. The UCM configs go in userspace.
 
 ## Later tasks
-- [ ] Copy `vault/spacewar/backup/` (and `stock/`) to the 15 TB drive (`/mnt/wwn-0x5000cca0f2cfc57e-part1`) once we're done building. It's exFAT, so use a tar archive to keep permissions, and check it against SHA256SUMS.
+- [x] Copy `vault/spacewar/backup/` (and `stock/`) to the 15 TB drive (`/mnt/wwn-0x5000cca0f2cfc57e-part1`) once we're done building. It's exFAT, so use a tar archive to keep permissions, and check it against SHA256SUMS. Done 2026-12-18: `NP1Backup` (vault, logs, stock.tar), all checksums verified.
