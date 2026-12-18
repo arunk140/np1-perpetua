@@ -48,5 +48,13 @@
   charging, ringing) is the next decision.
 
 ## Status
-- 2026-12-18: drivers and device tree written, boot image built.
-  Not yet flashed or tested on the phone.
+- 2026-12-18: drivers and device tree written; `boot-fp6.img` written to
+  boot_b (way back: `boot-fp5.img`). After the restart:
+  - both modules load with no errors; `qcom-spmi-haptics` is `event4`, tagged
+    `HAPTICD_ID=builtin`; `hapticctl list` shows `builtin evdev intensity=true`
+  - DroidLoom now logs "host vibrator with strengths" (before: "the host has
+    no vibrator")
+  - GPIO 18 is high; all 16 `glyph:*` LEDs exist and take brightness writes
+  - test: 300 ms buzzes at 0.3/0.6/1.0, then each zone at 600/4095 for 1.5 s
+    in table order, then all at once for 3 s. Waiting for what the user
+    felt and saw.
