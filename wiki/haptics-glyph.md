@@ -56,5 +56,6 @@
     no vibrator")
   - GPIO 18 is high; all 16 `glyph:*` LEDs exist and take brightness writes
   - test: 300 ms buzzes at 0.3/0.6/1.0, then each zone at 600/4095 for 1.5 s
-    in table order, then all at once for 3 s. Waiting for what the user
-    felt and saw.
+    in table order, then all at once for 3 s (repeated slower at 13:17).
+    **User confirmed: all three buzzes felt, all zones lit as named and in
+    order.** Vibration and Glyph work.

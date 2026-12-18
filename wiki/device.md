@@ -27,7 +27,7 @@
 | Voice calls | work (q6voice DT changes + UCM VoiceCall.conf) |
 | USB-C host | works (L2B regulator at 3.072 V) |
 | Glyph | works with the out-of-tree `leds-aw21018` driver |
-| Vibration | works (PM8350B haptics); our status: [haptics-glyph.md](haptics-glyph.md) |
+| Vibration | works (PM8350B haptics); ours works too since boot-fp6: [haptics-glyph.md](haptics-glyph.md) |
 | Suspend | **s2idle only**: deep sleep resets the SoC. Draws ~235 mA asleep because the ADSP never sleeps |
 | USB plugged in while asleep | used to reboot the phone. USB wake is disabled as a workaround |
 
