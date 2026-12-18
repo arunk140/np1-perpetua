@@ -67,3 +67,11 @@ Notes:
 - `qcom_q6v5_pas` probes before `qrtr` loads ("failed to initialize qmi handle"). QRTR is a protocol, not a device, so modalias never loads it. The installed system needs qrtr/qrtr-smd/qcom_pd_mapper loaded at boot.
 - Firmware sources: `a660_sqe.fw` and `a660_gmu.bin` from linux-firmware (the vendor's copies differ); `a660_zap`, `ipa_fws` (= `yupik_ipa_fws.elf`) and `vpu20_1v.mbn` from stock `vendor.img`; `ath11k/WCN6750/hw1.0/board-2.bin` from linux-firmware. These are assembled in `vault/spacewar/firmware/tail` with SHA256SUMS. Nothing is committed.
 - `tools/build-boot.sh` builds the kernel, release folder, ramdisk, tail and `out/boot.img` in one step.
+
+## boot-pr1.img (2026-12-18): the upstream PR branch
+- Built from `spacewar-pr` (rebased onto `perpetua/v7.3` 3f760a095, with haptics and Glyph) in the
+  pr-prep worktree: `KERNEL_SRC=… KERNEL_OBJ=… tools/build-boot.sh`. SHA-256 3e402c56…, on boot_b
+  (way back: `boot-fp6.img`, e6190ae7…).
+- Checked after boot: handoff, model, no failed units, panel, touch, Wi-Fi online (associates ~15 s
+  after boot), sound card and bottom-mic samples, cameras, fingerprint (fprintd, tee_fp,
+  fp_illumination), USB-C partner, charging, sensors, vibration, 16 Glyph zones.
