@@ -43,3 +43,11 @@ Branch `spacewar` in `linux-perpetua/`, exported as patches to [`patches/`](../p
 - DTS: `/chosen` gets bootargs plus `fdt-handoff { stock-compatible = "qcom,yupik"; keep-initrd; keep-bootargs = "androidboot.slot_suffix="; }`.
 - **Touchscreen is missing from mainline DTS.** It's a FocalTech FT3680 on spi13, and the DTS has only a comment. Not needed for the first boot.
 - The firmware paths the DTS expects are `qcom/sm7325/nothing/spacewar/{a660_zap,ipa_fws,adsp,cdsp,modem,wpss,vpu20_1v}.mbn`.
+
+## Upstream pull request (2026-12-18)
+- https://github.com/denialwm/linux-perpetua/pull/186, base `perpetua/v7.3` 3f760a095, head 671632352
+  (fork `arunk140/linux-perpetua`, branch `spacewar`). 26 commits, haptics and Glyph included.
+- Branch built by `upstream-pr/scripts/finalize.py` from the subagent's restack (`restack.sh`).
+- Confirmation boot of exactly this code: `boot-pr1.img` (on boot_b now).
+- Still to do by hand: attach `vault/spacewar/spacewar-stock-reconstructed.dtb` (SHA-256 dc845d59…)
+  in a PR comment, as the guide asks.
