@@ -92,3 +92,9 @@ Tested: `test-frames.py` (patterns, on the PC); on the phone a normal notificati
 rings and dot at 3000 for < 1.2 s, a low-urgency one did nothing, torch on/off went 4095/0.
 Not yet seen: the blink with the screen off, charging (the phone read "discharging" on USB),
 calls (no SIM), Android app notifications through DroidLoom.
+
+Fix (13:40): tapping "Glyph Light" did nothing. Denial started `glyphctl` (journal: `launched application
+… executable="/usr/local/bin/glyphctl"`) but it quit at once; the launcher most likely passed no
+argument and the old script only knew `glyphctl torch`. It now toggles with no argument, finds the
+session bus without `DBUS_SESSION_BUS_ADDRESS`, and logs failures (`journalctl -t glyphctl`). The
+launcher's Exec has no argument. Tested with `env -i … glyphctl`: on, then off.

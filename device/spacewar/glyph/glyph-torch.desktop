@@ -2,7 +2,7 @@
 Type=Application
 Name=Glyph Light
 Comment=Turn the Glyph lights on the back on or off
-Exec=/usr/local/bin/glyphctl torch
+Exec=/usr/local/bin/glyphctl
 Icon=flashlight
 Terminal=false
 Categories=Utility;

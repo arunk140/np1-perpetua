@@ -1,14 +1,22 @@
 #!/bin/sh
-# glyphctl torch [on|off]   toggle, or set, the Glyph torch (glyphd)
-set -eu
-call() { gdbus call --session --dest org.spacewar.Glyph1 --object-path /org/spacewar/Glyph1 --method "org.spacewar.Glyph1.$@" >/dev/null; }
-case "${1:-}" in
-torch)
-	case "${2:-}" in
-	on) call SetTorch true ;;
-	off) call SetTorch false ;;
-	"") call ToggleTorch ;;
-	*) echo "usage: glyphctl torch [on|off]" >&2; exit 2 ;;
-	esac ;;
-*) echo "usage: glyphctl torch [on|off]" >&2; exit 2 ;;
+# glyphctl [torch [on|off]]   toggle (no argument), or set, the Glyph torch (glyphd)
+# With no arguments at all it toggles the torch too: app launchers may pass none.
+set -u
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"
+: "${DBUS_SESSION_BUS_ADDRESS:=unix:path=$XDG_RUNTIME_DIR/bus}"
+export XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+call() {
+	out=$(gdbus call --session --dest org.spacewar.Glyph1 --object-path /org/spacewar/Glyph1 \
+		--method "org.spacewar.Glyph1.$@" 2>&1) && return 0
+	echo "glyphctl: $out" >&2
+	logger -t glyphctl -- "$out" 2>/dev/null
+	exit 1
+}
+usage() { echo "usage: glyphctl [torch [on|off]]" >&2; exit 2; }
+[ "${1:-torch}" = torch ] || usage
+case "${2:-}" in
+on) call SetTorch true ;;
+off) call SetTorch false ;;
+"") call ToggleTorch ;;
+*) usage ;;
 esac
