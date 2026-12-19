@@ -51,3 +51,18 @@ Branch `spacewar` in `linux-perpetua/`, exported as patches to [`patches/`](../p
 - Confirmation boot of exactly this code: `boot-pr1.img` (on boot_b now).
 - Still to do by hand: attach `vault/spacewar/spacewar-stock-reconstructed.dtb` (SHA-256 dc845d59…)
   in a PR comment, as the guide asks.
+
+## Review 1 (2026-12-19, synthia-si, CHANGES_REQUESTED on 671632352)
+Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap are fine. Two commits to redo:
+- **lpass-tx-macro (keep macro/dcodec votes while bound):** holds the HLOS `LPASS_HW_MACRO`/`DCODEC`
+  votes on every SoC, also through system sleep, which blocks LPASS island / CX collapse in s2idle.
+  Preferred fix: find the codec-core state that `regcache_sync()` doesn't restore and restore it in
+  runtime resume. Fallback: keep the votes only for SM7325 via a match-data flag (like
+  `LPASS_MACRO_FLAG_RESET_SWR`), with a comment on what was measured. Either way, show s2idle still
+  reaches CX collapse (`/sys/kernel/debug/qcom_stats/` before/after). The commit the reviewer cites
+  (cc9eed7f67ec, "release the votes in system sleep") is not in `perpetua/v7.3` as of 538e1ecdc.
+- **qcom-spmi-haptics FF_RUMBLE:** not needed. ff-core sets `FF_RUMBLE` for any `FF_PERIODIC` driver
+  (`input_ff_create`) and turns a rumble into a sine of `strong/3 + weak/6` (`compat_effect`).
+  Checked in our tree: correct. Our native case made strong-only rumbles 1.5x and weak-only 3x
+  stronger. Drop it; keep the FIFO voltage cap as its own commit. (Our earlier wiki note that the
+  driver "only took constant/periodic effects" was wrong.)
