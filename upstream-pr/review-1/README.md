@@ -1,0 +1,73 @@
+# Review 1 on PR #186: v2, prepared locally
+
+Review: synthia-si, 2026-12-19, CHANGES_REQUESTED on head 671632352.
+
+**Status: local only. Nothing is pushed to the fork or the PR.** Both changes compile with
+`W=1`, have no checkpatch issues except the Signed-off-by the repo doesn't need, and pass
+`devices/check spacewar OBJDIR 3f760a095`. Neither has run on the phone yet.
+
+- Branch: `spacewar-pr-v2` in `linux-perpetua/`, based on `spacewar-pr` (671632352).
+  Head 10f47a1e1. 24 of 26 commits are unchanged (`range-diff.txt`).
+- Changed commits (patches in this folder):
+  - `ae954f063 ASoC: codecs: lpass-tx-macro: keep the core votes on SC7280 while bound`
+  - `77b494d76 Input: qcom-spmi-haptics - cap the FIFO drive voltage`
+- `../PR.md` is updated for v2 (microphone row, haptics row, commit list, shared changes).
+
+## What changed
+
+**lpass-tx-macro.** This is the reviewer's second option. The preferred fix needs the phone.
+- Adds a new flag, `LPASS_MACRO_FLAG_KEEP_CORE_VOTES`, in `lpass-macro-common.h`. Only the new
+  `lpass_ver_9_sc7280` match data sets it, for `qcom,sc7280-lpass-tx-macro`. SM8250 and SC8280XP
+  keep `lpass_ver_9`. Spacewar is the only perpetua device on SC7280.
+- With the flag, probe takes the macro and dcodec votes and remove releases them, as v1 did.
+- The new system-sleep ops release the votes after `pm_runtime_force_suspend()` and take them
+  back before `pm_runtime_force_resume()`. Holding them through sleep is the reviewer's main
+  worry (no LPASS island or CX collapse). Without the flag, the ops behave as before.
+
+**qcom-spmi-haptics.** The `FF_RUMBLE` case and capability are removed; only the FIFO voltage
+cap is left. ff-core already sets `FF_RUMBLE` for `FF_PERIODIC` drivers and converts a rumble to
+a sine of `strong/3 + weak/6` (checked in `drivers/input/ff-core.c`).
+
+## To do on the phone before pushing
+
+1. Boot an image of `spacewar-pr-v2`.
+2. Haptics: `hapticd` still vibrates at its three strengths, and DroidLoom apps still vibrate.
+3. Microphones: record after the TX macro has been idle (more than 100 ms autosuspend; wait a few
+   seconds, then record again). Capture must not be all zeros.
+4. Sleep: read `/sys/kernel/debug/qcom_stats/` (cxsd/aosd counts), run
+   `echo s2idle > /sys/power/mem_sleep; rtcwake -m mem -s 30`, then read the counters again.
+   The CX collapse count must go up. Run the same check on v1 (`boot-pr1.img`) for comparison.
+5. **Risk:** after resume, check that recording still gives real audio. The votes are dropped in
+   sleep, so the codec core may lose the same state as in the original bug. If capture is zeros
+   after resume, either keep the votes through sleep and say so in the commit (with the
+   measurement), or do the preferred fix.
+6. A lead for the preferred fix: probe writes `CDC_TX_CLK_RST_CTRL_SWR_CONTROL` (SWR reset, then
+   clock enable). `regcache_sync()` skips registers that are at their default value, and these
+   writes may also need the core to be up in order. Compare the TX macro registers before and
+   after a runtime suspend while a stream holds the clocks (read only
+   `/sys/kernel/debug/regmap/3220000.codec-tx_macro`; see the warning in `wiki/audio.md`).
+
+## Draft reply to the review (post after the phone tests; fill in the numbers)
+
+> Thanks for the careful review.
+>
+> **qcom-spmi-haptics:** you're right, ff-core already emulates the rumble through
+> `FF_PERIODIC`, and the native case changed the strength of unequal rumbles. The `FF_RUMBLE`
+> part is dropped; the commit now only caps the FIFO drive voltage. hapticd still plays its
+> rumbles on spacewar: <tested / result>.
+>
+> **lpass-tx-macro:** for now I took your second option. A new `LPASS_MACRO_FLAG_KEEP_CORE_VOTES`
+> is set only in new SC7280 match data, so SM8250, SC8280XP and the rest keep runtime PM as it
+> is. The votes are also released in system sleep and taken back on resume. On spacewar, s2idle
+> <reaches / does not reach> CX collapse: `qcom_stats` <counter> went from <a> to <b> across
+> `rtcwake -m mem -s 30`. Capture after resume: <result>. I'll keep looking for the register
+> state that `regcache_sync()` misses, and switch to restoring it in runtime resume if I find it.
+>
+> One question: I couldn't find cc9eed7f67ec (releasing the votes in system sleep) on
+> `perpetua/v7.3` (tip 538e1ecdc). Is it on another branch, or still to be pushed?
+
+## Publishing v2 (when tested)
+
+Push the branch to https://github.com/arunk140/linux-perpetua as `spacewar` (the PR's head) with
+`git push --force-with-lease <fork> spacewar-pr-v2:spacewar`, then post
+the reply.

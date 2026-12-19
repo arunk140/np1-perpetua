@@ -91,13 +91,13 @@ The device tree, drivers and configuration were tested on the phone on the same 
 | USB | Gadget (NCM/ECM and ACM). USB-C with UCSI and altmode after the FSA4480 retry |
 | Wi-Fi | WCN6750 (ath11k), client and access point |
 | Speakers | Both TFA9873 amplifiers. No speaker protection, so userspace caps the volume at −6 dB, as on `pong` |
-| Microphones | Bottom, top and second top on the WCD9385. Needs the `lpass-tx-macro` votes change, without which capture returns only zeros |
+| Microphones | Bottom, top and second top on the WCD9385. Needs the `lpass-tx-macro` SC7280 votes change, without which capture returns only zeros. **v2 (SC7280-only flag, votes released in system sleep) not yet tested on the phone** |
 | Charging and battery | The phone charges on this kernel (ADSP charger and fuel gauge through PMIC GLINK): 1.2–1.4 A into the battery at about 83 % from a wall charger |
 | Sensors | ADSP sensors (accelerometer, gyroscope, compass, light, proximity) through `hexagonrpcd` in userspace; auto-rotate works |
 | Suspend | `mem` (deep): sleeps the full `rtcwake` time, wakes on the RTC alarm and the power key; Wi-Fi, display, touch and speakers work after resume |
 | Cameras | Front IMX471 and ultra-wide S5KJN1: raw capture and a camera app |
 | Fingerprint | Goodix optical sensor under the panel, through `tee-fp` and qcomtee: enroll and unlock in Denial Mobile. Needs the qcomtee below-4 GiB option and the panel's `/dev/fp_illumination` |
-| Vibration | PM7325B haptics with the stock LRA's values (5880 µs period, 1.27 V RMS, so a 1.8 V peak). Felt at three strengths through `hapticd`; Android apps in DroidLoom find it too. Needs the `FF_RUMBLE` change below |
+| Vibration | PM7325B haptics with the stock LRA's values (5880 µs period, 1.27 V RMS, so a 1.8 V peak). Felt at three strengths through `hapticd`; Android apps in DroidLoom find it too. Rumbles go through ff-core's `FF_PERIODIC` emulation |
 | Glyph lights | AW21018 on I2C1, powered through GPIO 18. All 16 zones light by name, in the order the bindings give |
 
 ### Works only in part
@@ -129,14 +129,12 @@ Bindings and drivers first, then the board, then the configuration, as CONTRIBUT
 
 - `dt-bindings: input: touchscreen: document the FocalTech FT3680`, `Input: add FocalTech FT3680 SPI touchscreen driver`.
 - `ASoC: dt-bindings: qcom,sm8250: ...` and `ASoC: qcom: sm8250: add the Nothing Phone (1) sound card`.
-- `ASoC: codecs: lpass-tx-macro: keep macro and dcodec votes while bound`, by D.R.racer, from the unmerged [sc7280-mainline/linux#50](https://github.com/sc7280-mainline/linux/pull/50).
+- `ASoC: codecs: lpass-tx-macro: keep the core votes on SC7280 while bound`, based on D.R.racer's unmerged [sc7280-mainline/linux#50](https://github.com/sc7280-mainline/linux/pull/50). A new `LPASS_MACRO_FLAG_KEEP_CORE_VOTES`, set only in new SC7280 match data, holds the macro and dcodec votes while bound and releases them in system sleep.
 - `drm/panel: visionox-rm692e5: ...`: DSC Table E-5, and `/dev/fp_illumination` for `nothing,rm692e5-spacewar` only, in the `-fp.h` form of ams643ag01.
 - `usb: typec: fsa4480: retry the ID read after the supply comes up`.
 - `tee: qcomtee: optionally allocate shared memory below 4 GiB` (`CONFIG_QCOMTEE_SHM_BELOW_4G`, default off).
 - `dt-bindings: misc: document the Goodix G3S fingerprint platform control`. tee-fp already matches `goodix,g3s` (ivan uses it too), but no binding described it.
-- `Input: qcom-spmi-haptics - accept FF_RUMBLE, cap FIFO drive voltage`:
-  - Linux clients (feedbackd, hapticd, SDL) play a rumble, which the driver refused.
-  - A `FF_CUSTOM` buffer chose its own peak voltage, up to 10 V. It is now capped at twice `qcom,vmax-microvolt`, which is what the stock effects use.
+- `Input: qcom-spmi-haptics - cap the FIFO drive voltage`: a `FF_CUSTOM` buffer chose its own peak voltage, up to 10 V. It is now capped at twice `qcom,vmax-microvolt`, which is what the stock effects use.
 - `dt-bindings: leds: document the Awinic AW21018` and `leds: add Awinic AW21018 driver`. The driver was **written by notrealOS** (authored as them), after Nothing's downstream `leds_aw210xx.c`, and is GPL-2.0-only.
 - The board: fdt-handoff, USB default role, DSP firmware from the stock modem partition (as `pong`), touchscreen, speakers, microphones, cameras, fingerprint, haptics and Glyph lights.
 - `arm64: configs: sm7325: add the SM7325 fragment` and the `devices: spacewar:` commits.
@@ -144,12 +142,12 @@ Bindings and drivers first, then the board, then the configuration, as CONTRIBUT
 ## Shared changes
 
 These touch code other devices build:
-- `lpass-tx-macro`: every SC7280/SM8250-family audio user.
+- `lpass-tx-macro`: only `qcom,sc7280-lpass-tx-macro` gets the new flag (spacewar is the only perpetua device on it); SM8250, SC8280XP and the others keep their match data and PM ops unchanged.
 - `fsa4480`: only the failure path of the ID read changes.
 - `qcomtee`: only with the new option on.
 - The sm8250 machine driver: a new compatible.
 - `visionox-rm692e5`: only the Nothing Phone (1) uses this panel.
-- `qcom-spmi-haptics`: the `FF_RUMBLE` effect is new. The FIFO voltage cap also applies on aston, infiniti, pudding, rtwo and vili; a buffer above twice their `qcom,vmax-microvolt` now plays at the cap.
+- `qcom-spmi-haptics`: the FIFO voltage cap also applies on aston, infiniti, pudding, rtwo and vili; a buffer above twice their `qcom,vmax-microvolt` now plays at the cap.
 
 I checked all 21 other devices on the build machine, not on hardware. For each one I:
 1. ran `devices/config`

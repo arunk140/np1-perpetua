@@ -1,0 +1,197 @@
+From ae954f063f8e3af462cbc3694f22a071fc89652f Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Sat, 19 Dec 2026 19:51:45 +0530
+Subject: [PATCH] ASoC: codecs: lpass-tx-macro: keep the core votes on SC7280
+ while bound
+
+Since the switch to the PM clock framework, runtime suspend also drops the
+macro and dcodec votes. On SC7280 (seen on SM7325, Nothing Phone (1)) the
+ADSP then powers down the LPASS codec core, which loses state that
+regcache_sync() does not restore, and capture afterwards returns only
+zeros although every DAPM widget is on.
+
+Add LPASS_MACRO_FLAG_KEEP_CORE_VOTES and set it only in new SC7280 match
+data, so other SoCs keep runtime PM as it is. With the flag, take the two
+votes at probe and release them at remove, as before the conversion, but
+release them in system sleep too, so LPASS island and CX collapse stay
+reachable in s2idle.
+
+Based on https://github.com/sc7280-mainline/linux/pull/50 (unmerged).
+Assisted-by: Claude:claude-opus-5-5
+---
+ sound/soc/codecs/lpass-macro-common.h |  2 +
+ sound/soc/codecs/lpass-tx-macro.c     | 92 +++++++++++++++++++++++++--
+ 2 files changed, 90 insertions(+), 4 deletions(-)
+
+diff --git a/sound/soc/codecs/lpass-macro-common.h b/sound/soc/codecs/lpass-macro-common.h
+index 10ad68201..545cd6803 100644
+--- a/sound/soc/codecs/lpass-macro-common.h
++++ b/sound/soc/codecs/lpass-macro-common.h
+@@ -10,6 +10,8 @@
+ #define LPASS_MACRO_FLAG_HAS_NPL_CLOCK		BIT(0)
+ /* The soundwire block should be internally reset at probe */
+ #define LPASS_MACRO_FLAG_RESET_SWR		BIT(1)
++/* Hold the macro and dcodec votes while bound, except in system sleep */
++#define LPASS_MACRO_FLAG_KEEP_CORE_VOTES	BIT(2)
+ 
+ enum lpass_version {
+ 	LPASS_VER_9_0_0,
+diff --git a/sound/soc/codecs/lpass-tx-macro.c b/sound/soc/codecs/lpass-tx-macro.c
+index 00025d2ba..d1c758e27 100644
+--- a/sound/soc/codecs/lpass-tx-macro.c
++++ b/sound/soc/codecs/lpass-tx-macro.c
+@@ -2389,6 +2389,42 @@ static const struct snd_soc_component_driver tx_macro_component_drv = {
+ 	.num_dapm_routes = ARRAY_SIZE(tx_audio_map),
+ };
+ 
++/*
++ * On SC7280 (seen on SM7325, Nothing Phone (1)), dropping the macro and
++ * dcodec votes in runtime suspend lets the ADSP power down the LPASS codec
++ * core. It loses state there that regcache_sync() does not bring back, and
++ * capture afterwards returns only zeros, although every DAPM widget is on.
++ * Hold the two votes while bound on such SoCs. They are still released in
++ * system sleep (see tx_macro_suspend()), so LPASS island and CX collapse
++ * stay reachable in s2idle.
++ */
++static int tx_macro_get_core_votes(struct tx_macro *tx)
++{
++	int ret;
++
++	if (!(tx->data->flags & LPASS_MACRO_FLAG_KEEP_CORE_VOTES))
++		return 0;
++
++	ret = clk_prepare_enable(tx->macro);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(tx->dcodec);
++	if (ret)
++		clk_disable_unprepare(tx->macro);
++
++	return ret;
++}
++
++static void tx_macro_put_core_votes(struct tx_macro *tx)
++{
++	if (!(tx->data->flags & LPASS_MACRO_FLAG_KEEP_CORE_VOTES))
++		return;
++
++	clk_disable_unprepare(tx->dcodec);
++	clk_disable_unprepare(tx->macro);
++}
++
+ static int tx_macro_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -2508,6 +2544,10 @@ static int tx_macro_probe(struct platform_device *pdev)
+ 	if (ret < 0)
+ 		goto err;
+ 
++	ret = tx_macro_get_core_votes(tx);
++	if (ret)
++		goto err_rpm_put;
++
+ 
+ 	/* reset soundwire block */
+ 	if (tx->data->flags & LPASS_MACRO_FLAG_RESET_SWR)
+@@ -2526,11 +2566,11 @@ static int tx_macro_probe(struct platform_device *pdev)
+ 					      tx_macro_dai,
+ 					      ARRAY_SIZE(tx_macro_dai));
+ 	if (ret)
+-		goto err_rpm_put;
++		goto err_votes;
+ 
+ 	ret = tx_macro_register_mclk_output(tx);
+ 	if (ret)
+-		goto err_rpm_put;
++		goto err_votes;
+ 
+ 	ret = pm_runtime_put_autosuspend(dev);
+ 	if (ret < 0)
+@@ -2538,6 +2578,8 @@ static int tx_macro_probe(struct platform_device *pdev)
+ 
+ 	return 0;
+ 
++err_votes:
++	tx_macro_put_core_votes(tx);
+ err_rpm_put:
+ 	if (pm_runtime_put_sync_suspend(dev) < 0)
+ 		dev_warn(dev, "runtime PM sync suspend failed in probe unwind\n");
+@@ -2551,6 +2593,7 @@ static void tx_macro_remove(struct platform_device *pdev)
+ {
+ 	struct tx_macro *tx = dev_get_drvdata(&pdev->dev);
+ 
++	tx_macro_put_core_votes(tx);
+ 	lpass_macro_pds_exit(tx->pds);
+ }
+ 
+@@ -2596,8 +2639,38 @@ static int tx_macro_runtime_resume(struct device *dev)
+ 	return 0;
+ }
+ 
++static int tx_macro_suspend(struct device *dev)
++{
++	struct tx_macro *tx = dev_get_drvdata(dev);
++	int ret;
++
++	ret = pm_runtime_force_suspend(dev);
++	if (ret)
++		return ret;
++
++	tx_macro_put_core_votes(tx);
++
++	return 0;
++}
++
++static int tx_macro_resume(struct device *dev)
++{
++	struct tx_macro *tx = dev_get_drvdata(dev);
++	int ret;
++
++	ret = tx_macro_get_core_votes(tx);
++	if (ret)
++		return ret;
++
++	ret = pm_runtime_force_resume(dev);
++	if (ret)
++		tx_macro_put_core_votes(tx);
++
++	return ret;
++}
++
+ static const struct dev_pm_ops tx_macro_pm_ops = {
+-	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
++	SYSTEM_SLEEP_PM_OPS(tx_macro_suspend, tx_macro_resume)
+ 	RUNTIME_PM_OPS(tx_macro_runtime_suspend, tx_macro_runtime_resume, NULL)
+ };
+ 
+@@ -2611,6 +2684,17 @@ static const struct tx_macro_data lpass_ver_9 = {
+ 	.extra_routes_num	= ARRAY_SIZE(tx_audio_map_v9),
+ };
+ 
++static const struct tx_macro_data lpass_ver_9_sc7280 = {
++	.flags			= LPASS_MACRO_FLAG_HAS_NPL_CLOCK |
++				  LPASS_MACRO_FLAG_RESET_SWR |
++				  LPASS_MACRO_FLAG_KEEP_CORE_VOTES,
++	.ver			= LPASS_VER_9_0_0,
++	.extra_widgets		= tx_macro_dapm_widgets_v9,
++	.extra_widgets_num	= ARRAY_SIZE(tx_macro_dapm_widgets_v9),
++	.extra_routes		= tx_audio_map_v9,
++	.extra_routes_num	= ARRAY_SIZE(tx_audio_map_v9),
++};
++
+ static const struct tx_macro_data lpass_ver_9_2 = {
+ 	.flags			= LPASS_MACRO_FLAG_HAS_NPL_CLOCK |
+ 				  LPASS_MACRO_FLAG_RESET_SWR,
+@@ -2649,7 +2733,7 @@ static const struct of_device_id tx_macro_dt_match[] = {
+ 		 * is not necessary.
+ 		 */
+ 		.compatible = "qcom,sc7280-lpass-tx-macro",
+-		.data = &lpass_ver_9,
++		.data = &lpass_ver_9_sc7280,
+ 	}, {
+ 		.compatible = "qcom,sm6115-lpass-tx-macro",
+ 		.data = &lpass_ver_10_sm6115,
+-- 
+2.56.1
+

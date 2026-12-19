@@ -1,0 +1,37 @@
+From 77b494d76ff6170a950608580a4ab54350d50c99 Mon Sep 17 00:00:00 2001
+From: Arun Khanchandani <arunk140@gmail.com>
+Date: Fri, 18 Dec 2026 13:10:55 +0530
+Subject: [PATCH] Input: qcom-spmi-haptics - cap the FIFO drive voltage
+
+A FF_CUSTOM buffer carries its own peak voltage, up to 10 V, chosen by
+any program that can open the device. Allow at most twice the rated
+qcom,vmax-microvolt, as the stock effects use for a crisp start.
+
+Link: https://github.com/notrealOS/NotrealOS/blob/041259584082c7db7a36adb8fba31e15d2b7edd3/system/haptics/pm8350b-haptics.c
+Assisted-by: Claude:claude-opus-5-5
+---
+ drivers/input/misc/qcom-spmi-haptics.c | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/input/misc/qcom-spmi-haptics.c b/drivers/input/misc/qcom-spmi-haptics.c
+index 9ddd92cdb..de42d830f 100644
+--- a/drivers/input/misc/qcom-spmi-haptics.c
++++ b/drivers/input/misc/qcom-spmi-haptics.c
+@@ -1042,7 +1042,13 @@ static int haptics_upload_effect(struct input_dev *dev,
+ 		}
+ 
+ 		priv->play_rate = (u8)buf[CUSTOM_DATA_RATE_IDX];
+-		priv->vmax_mv   = (u32)clamp_val(buf[CUSTOM_DATA_VMAX_IDX], 0, VMAX_MV_MAX);
++		/*
++		 * Short FIFO waveforms may overdrive the actuator for a crisp
++		 * start (stock effects use twice the rated peak), but never more:
++		 * any client that can open the device chooses this value.
++		 */
++		priv->vmax_mv   = (u32)clamp_val(buf[CUSTOM_DATA_VMAX_IDX], 0,
++						 min(2 * h->vmax_mv, VMAX_MV_MAX));
+ 		length_us = haptics_fifo_length_us(h, priv->play_rate, data_len);
+ 		priv->length_ms = DIV_ROUND_UP_ULL(length_us, USEC_PER_MSEC);
+ 		if (effect->replay.length)
+-- 
+2.56.1
+

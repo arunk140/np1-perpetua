@@ -1,0 +1,28 @@
+ 1:  14f43984f =  1:  14f43984f dt-bindings: input: touchscreen: document the FocalTech FT3680
+ 2:  bc36b6621 =  2:  bc36b6621 Input: add FocalTech FT3680 SPI touchscreen driver
+ 3:  3125db5f6 =  3:  3125db5f6 ASoC: dt-bindings: qcom,sm8250: add the Nothing Phone (1) sound card
+ 4:  299bc8a53 =  4:  299bc8a53 ASoC: qcom: sm8250: add the Nothing Phone (1) sound card
+ 5:  f14f95879 <  -:  --------- ASoC: codecs: lpass-tx-macro: keep macro and dcodec votes while bound
+ -:  --------- >  5:  ae954f063 ASoC: codecs: lpass-tx-macro: keep the core votes on SC7280 while bound
+ 6:  79cf1e625 =  6:  d17cda696 drm/panel: visionox-rm692e5: the decoder follows DSC Table E-5
+ 7:  6127be65c =  7:  b66ff26f6 drm/panel: visionox-rm692e5: fingerprint illumination for Nothing Phone (1)
+ 8:  41a370169 =  8:  c05f3ae41 usb: typec: fsa4480: retry the ID read after the supply comes up
+ 9:  baacb0b7c =  9:  12ed5021d tee: qcomtee: optionally allocate shared memory below 4 GiB
+10:  f6f5aabfd = 10:  680a4d808 dt-bindings: misc: document the Goodix G3S fingerprint platform control
+11:  ed01ac184 = 11:  d53adeb4c arm64: dts: qcom: sm7325-nothing-spacewar: boot arguments and fdt-handoff
+12:  c812ce35d = 12:  434b27db9 arm64: dts: qcom: sm7325-nothing-spacewar: default the USB port to peripheral
+13:  a9efb68a5 = 13:  39793a361 arm64: dts: qcom: sm7325-nothing-spacewar: load the DSPs from the modem partition
+14:  4ec41e4c4 = 14:  9be069575 arm64: dts: qcom: sm7325-nothing-spacewar: FocalTech FT3680 touchscreen
+15:  018d6293c = 15:  b758e57f9 arm64: dts: qcom: sm7325-nothing-spacewar: speakers on the two TFA9873 amplifiers
+16:  c89ded43b = 16:  413503058 arm64: dts: qcom: sm7325-nothing-spacewar: microphones on the WCD9385
+17:  7a93527c0 = 17:  876d80411 arm64: dts: qcom: sm7325-nothing-spacewar: route WCD ADC3/ADC4 to SWR_DMIC0/1
+18:  30fba9477 = 18:  5886fd5d8 arm64: dts: qcom: sm7325-nothing-spacewar: front (IMX471) and ultra-wide (S5KJN1) cameras
+19:  17ce82db7 = 19:  f9b4075ec arm64: dts: qcom: sm7325-nothing-spacewar: fingerprint sensor control
+20:  88680da89 = 20:  e11c68319 arm64: configs: sm7325: add the SM7325 fragment
+21:  81a8525b5 = 21:  dd1c0477b devices: spacewar: add the Nothing Phone (1)
+22:  425532167 <  -:  --------- Input: qcom-spmi-haptics - accept FF_RUMBLE, cap FIFO drive voltage
+ -:  --------- > 22:  77b494d76 Input: qcom-spmi-haptics - cap the FIFO drive voltage
+23:  883dced52 = 23:  7d669a5a0 dt-bindings: leds: document the Awinic AW21018
+24:  ed107a104 = 24:  23c7d171a leds: add Awinic AW21018 driver
+25:  952ae8fca = 25:  b854dab86 arm64: dts: qcom: sm7325-nothing-spacewar: haptics and Glyph lights
+26:  671632352 = 26:  10f47a1e1 devices: spacewar: haptics and Glyph lights
