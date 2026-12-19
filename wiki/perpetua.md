@@ -66,7 +66,7 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   Checked in our tree: correct. Our native case made strong-only rumbles 1.5x and weak-only 3x
   stronger. Drop it; keep the FIFO voltage cap as its own commit. (Our earlier wiki note that the
   driver "only took constant/periodic effects" was wrong.)
-- **v2 prepared locally (2026-12-19), not pushed, not tested on the phone** (we were remote): branch
+- **v2 prepared locally (2026-12-19), not pushed, not tested on the phone** (we were remote). **Plan: test on the phone first, then update the PR** (checklist in [plan.md](plan.md)): branch
   `spacewar-pr-v2` (head 10f47a1e1). The TX macro now uses an SC7280-only `LPASS_MACRO_FLAG_KEEP_CORE_VOTES`
   and releases the votes in system sleep. The haptics commit is now only the FIFO cap. Notes, patches, phone
   test plan and a draft reply are in `upstream-pr/review-1/`; `upstream-pr/PR.md` is updated.
