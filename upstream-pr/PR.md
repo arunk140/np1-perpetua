@@ -91,7 +91,7 @@ The device tree, drivers and configuration were tested on the phone on the same 
 | USB | Gadget (NCM/ECM and ACM). USB-C with UCSI and altmode after the FSA4480 retry |
 | Wi-Fi | WCN6750 (ath11k), client and access point |
 | Speakers | Both TFA9873 amplifiers. No speaker protection, so userspace caps the volume at −6 dB, as on `pong` |
-| Microphones | Bottom, top and second top on the WCD9385. Needs the `lpass-tx-macro` SC7280 votes change, without which capture returns only zeros. **v2 (SC7280-only flag, votes released in system sleep) not yet tested on the phone** |
+| Microphones | Bottom, top and second top on the WCD9385. Needs the `lpass-tx-macro` SWR mic clock fix, without which capture returns only zeros once the LPASS codec core has lost power (after runtime suspend or s2idle). Tested after idle and after a 62 s s2idle |
 | Charging and battery | The phone charges on this kernel (ADSP charger and fuel gauge through PMIC GLINK): 1.2–1.4 A into the battery at about 83 % from a wall charger |
 | Sensors | ADSP sensors (accelerometer, gyroscope, compass, light, proximity) through `hexagonrpcd` in userspace; auto-rotate works |
 | Suspend | `mem` (deep): sleeps the full `rtcwake` time, wakes on the RTC alarm and the power key; Wi-Fi, display, touch and speakers work after resume |
@@ -129,7 +129,7 @@ Bindings and drivers first, then the board, then the configuration, as CONTRIBUT
 
 - `dt-bindings: input: touchscreen: document the FocalTech FT3680`, `Input: add FocalTech FT3680 SPI touchscreen driver`.
 - `ASoC: dt-bindings: qcom,sm8250: ...` and `ASoC: qcom: sm8250: add the Nothing Phone (1) sound card`.
-- `ASoC: codecs: lpass-tx-macro: keep the core votes on SC7280 while bound`, based on D.R.racer's unmerged [sc7280-mainline/linux#50](https://github.com/sc7280-mainline/linux/pull/50). A new `LPASS_MACRO_FLAG_KEEP_CORE_VOTES`, set only in new SC7280 match data, holds the macro and dcodec votes while bound and releases them in system sleep.
+- `ASoC: codecs: lpass-tx-macro: restore SWR mic clocks on runtime resume`, **by SuperKali**, from Armbian's QCS6490 7.3 patches ([0707](https://github.com/armbian/build/blob/main/patch/kernel/archive/qcs6490-7.3/0707-ASoC-codecs-lpass-tx-macro-restore-SWR-mic-clocks-on.patch)), with a paragraph on what we measured on SM7325. The SWR AMIC0/1 clock controls are volatile and reset to 0x0e when the core loses power; the patch writes them in runtime resume.
 - `drm/panel: visionox-rm692e5: ...`: DSC Table E-5, and `/dev/fp_illumination` for `nothing,rm692e5-spacewar` only, in the `-fp.h` form of ams643ag01.
 - `usb: typec: fsa4480: retry the ID read after the supply comes up`.
 - `tee: qcomtee: optionally allocate shared memory below 4 GiB` (`CONFIG_QCOMTEE_SHM_BELOW_4G`, default off).
@@ -142,7 +142,7 @@ Bindings and drivers first, then the board, then the configuration, as CONTRIBUT
 ## Shared changes
 
 These touch code other devices build:
-- `lpass-tx-macro`: only `qcom,sc7280-lpass-tx-macro` gets the new flag (spacewar is the only perpetua device on it); SM8250, SC8280XP and the others keep their match data and PM ops unchanged.
+- `lpass-tx-macro`: every SoC using the driver now writes `SWR_AMIC0/1_CTL` (to `CDC_TX_SWR_MIC_CLK_DEFAULT`, the value component probe already wrote) on each runtime resume instead of once at component probe. No clock votes are held.
 - `fsa4480`: only the failure path of the ID read changes.
 - `qcomtee`: only with the new option on.
 - The sm8250 machine driver: a new compatible.

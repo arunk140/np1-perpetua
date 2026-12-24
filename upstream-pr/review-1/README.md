@@ -109,3 +109,21 @@ v2 is on boot_b now. Scripts in this folder: `sleeptest.sh` (root; delayed s2idl
 - Image `vault/spacewar/boot-pr3.img` (aed126e3…), on boot_b. Phone tests below.
 - **Flashing lesson:** block device names change between boots (boot_b was sdd35, then sde35). Always
   resolve `/dev/disk/by-partlabel/boot_b` and check `lsblk -no PARTLABEL` before dd. The guard caught it once.
+
+## v3 phone tests (2026-12-24, `boot-pr3.img` aed126e3…, kernel #2; module hash matches the build)
+
+| Test | v1 | v3 |
+|---|---|---|
+| Rumble, equal / strong-only / weak-only | plays | plays (ff-core emulation) |
+| `LPASS_HW_MACRO`/`DCODEC` enable count, audio idle | 1 / 1 | 0 / 0 |
+| Mic after idle | real audio | real audio |
+| s2idle with the cable in, then record | (v2: zeros) | real audio, AMIC0/1_CTL read 0x00 |
+| s2idle 62 s, cable out: ADSP asleep | 0 s (count 0) | ≈59.5 s (count 4904 → 6543) |
+| `cxsd` / `aosd` / `ddr` | 0 / 0 / 0 | 0 / 0 / 0 (not audio; open) |
+| Mic after the 62 s sleep | – | real audio, tone −51.6 dBFS (v1 −51.6) |
+
+- The ADSP also sleeps while the phone is awake now (count 3686 within 80 s of boot); on v1 it never did.
+- `W=1` build of both drivers: no warnings. `devices/check spacewar OBJDIR 3f760a095`: passes.
+- Reply for the PR: `reply.md`. PR text `../PR.md` updated for v3.
+- **To publish (needs the user's go-ahead):** push `spacewar-pr-v2` (17fc8c7ba) to the fork's `spacewar`
+  branch with `--force-with-lease`, then post `reply.md` on PR #186.

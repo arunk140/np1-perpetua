@@ -113,3 +113,6 @@ the codec core loses has to be restored (or the votes kept). Details: `upstream-
   That makes the sc7280-mainline PR #50 vote-holding patch unnecessary.
 - Tools: `upstream-pr/review-1/regdump.sh` and `devmem.py` (refuses to touch MMIO unless the TX macro is
   runtime-active: unclocked reads lock the phone up).
+- **v3 confirmed on the phone (2026-12-24):** with the Armbian fix the mic works after idle, after s2idle
+  with the cable in, and after a 62 s s2idle with it out. No votes held (enable count 0 at idle), and the
+  ADSP now sleeps, also while the phone is awake. CX collapse/AOSS/DDR still 0: a separate, non-audio problem.
