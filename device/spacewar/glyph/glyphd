@@ -49,8 +49,19 @@ IFACE_XML = """
   <interface name="org.spacewar.Glyph1">
     <method name="SetTorch"><arg type="b" name="on" direction="in"/></method>
     <method name="ToggleTorch"><arg type="b" name="on" direction="out"/></method>
+    <method name="SetManual"><arg type="b" name="on" direction="in"/></method>
+    <method name="SetZone">
+      <arg type="s" name="zone" direction="in"/>
+      <arg type="i" name="value" direction="in"/>
+    </method>
+    <method name="SetZones">
+      <arg type="a{si}" name="levels" direction="in"/>
+    </method>
+    <method name="SetAll"><arg type="i" name="value" direction="in"/></method>
     <property name="Torch" type="b" access="read"/>
     <property name="Enabled" type="b" access="read"/>
+    <property name="Manual" type="b" access="read"/>
+    <property name="Zones" type="a{si}" access="read"/>
   </interface>
 </node>
 """
@@ -70,8 +81,16 @@ class Glyph:
         self.percent = 0.0
         self.ringing = False
         self.torch = False
+        self.manual = False
+        self.zones = dict.fromkeys(ZONES, 0)
+        self.max = {}
         self.ticking = None
         for z in ZONES:
+            try:
+                with open("%s/glyph:%s/max_brightness" % (LEDS, z)) as f:
+                    self.max[z] = int(f.read().strip())
+            except (OSError, ValueError):
+                self.max[z] = TORCH
             self.write(z, 0)
 
     # -- output ------------------------------------------------------------
@@ -90,6 +109,8 @@ class Glyph:
         """Brightness of every zone at time now; True while animating."""
         out = dict.fromkeys(ZONES, 0)
         animating = False
+        if self.manual:
+            return dict(self.zones), False
         if self.torch:
             return dict.fromkeys(ZONES, TORCH), False
         if self.charging:
@@ -234,14 +255,67 @@ def watch_calls(glyph, system):
 def export(glyph, session):
     node = Gio.DBusNodeInfo.new_for_xml(IFACE_XML)
 
-    def set_torch(on):
-        glyph.torch = on
-        glyph.render()
+    def emit(changed):
         session.emit_signal(None, OBJ, "org.freedesktop.DBus.Properties",
                             "PropertiesChanged",
                             GLib.Variant("(sa{sv}as)", (
-                                BUS_NAME,
-                                {"Torch": GLib.Variant("b", on)}, [])))
+                                BUS_NAME, changed, [])))
+
+    def clamp(zone, value):
+        return max(0, min(glyph.max[zone], int(value)))
+
+    def enter_manual(changed):
+        if not glyph.manual:
+            glyph.manual = True
+            changed["Manual"] = GLib.Variant("b", True)
+        if glyph.torch:
+            glyph.torch = False
+            changed["Torch"] = GLib.Variant("b", False)
+
+    def set_torch(on):
+        changed = {}
+        if glyph.manual:
+            glyph.manual = False
+            glyph.zones = dict.fromkeys(ZONES, 0)
+            changed["Manual"] = GLib.Variant("b", False)
+            changed["Zones"] = GLib.Variant("a{si}", glyph.zones)
+        glyph.torch = bool(on)
+        glyph.render()
+        changed["Torch"] = GLib.Variant("b", glyph.torch)
+        emit(changed)
+
+    def set_manual(on):
+        if on:
+            changed = {}
+            enter_manual(changed)
+            glyph.render()
+            emit(changed)
+            return
+        changed = {}
+        if glyph.manual:
+            glyph.manual = False
+            changed["Manual"] = GLib.Variant("b", False)
+        if any(glyph.zones.values()):
+            glyph.zones = dict.fromkeys(ZONES, 0)
+            changed["Zones"] = GLib.Variant("a{si}", glyph.zones)
+        glyph.render()
+        if changed:
+            emit(changed)
+
+    def set_zones(levels, replace=False, all_value=None):
+        changed = {}
+        enter_manual(changed)
+        if all_value is not None:
+            for z in ZONES:
+                glyph.zones[z] = clamp(z, all_value)
+        else:
+            if replace:
+                glyph.zones = dict.fromkeys(ZONES, 0)
+            for z, v in levels.items():
+                glyph.zones[z] = clamp(z, v)
+        glyph.render()
+        changed["Zones"] = GLib.Variant("a{si}", glyph.zones)
+        emit(changed)
 
     def call(_c, _s, _p, _i, method, params, inv):
         if method == "SetTorch":
@@ -250,9 +324,38 @@ def export(glyph, session):
         elif method == "ToggleTorch":
             set_torch(not glyph.torch)
             inv.return_value(GLib.Variant("(b)", (glyph.torch,)))
+        elif method == "SetManual":
+            set_manual(params.unpack()[0])
+            inv.return_value(None)
+        elif method == "SetZone":
+            zone, value = params.unpack()
+            if zone not in ZONES:
+                inv.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs",
+                                      "unknown zone: %s" % zone)
+                return
+            set_zones({zone: value})
+            inv.return_value(None)
+        elif method == "SetZones":
+            levels = params.unpack()[0]
+            bad = [z for z in levels if z not in ZONES]
+            if bad:
+                inv.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs",
+                                      "unknown zone: %s" % bad[0])
+                return
+            set_zones(levels, replace=True)
+            inv.return_value(None)
+        elif method == "SetAll":
+            set_zones({}, all_value=params.unpack()[0])
+            inv.return_value(None)
 
     def get(_c, _s, _p, _i, prop):
-        return GLib.Variant("b", glyph.torch if prop == "Torch" else True)
+        if prop == "Torch":
+            return GLib.Variant("b", glyph.torch)
+        if prop == "Manual":
+            return GLib.Variant("b", glyph.manual)
+        if prop == "Zones":
+            return GLib.Variant("a{si}", glyph.zones)
+        return GLib.Variant("b", True)
 
     session.register_object(OBJ, node.interfaces[0], call, get, None)
     # 1: primary owner. Another glyphd already running is not fatal.

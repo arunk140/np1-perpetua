@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+"""Glyph Light: mobile GTK UI for glyphd's torch and per-zone LEDs."""
+
+import math
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+
+BUS_NAME = "org.spacewar.Glyph1"
+OBJ = "/org/spacewar/Glyph1"
+IFACE = BUS_NAME
+MAX = 4095
+
+LEFT_ZONES = [
+    ("diagonal", "Diagonal"),
+    ("ring-1", "Ring 1"),
+    ("ring-2", "Ring 2"),
+    ("ring-3", "Ring 3"),
+    ("ring-4", "Ring 4"),
+    ("camera", "Camera"),
+    ("dot", "Dot"),
+    ("red", "Red"),
+]
+RIGHT_ZONES = [("bar-%d" % i, "Bar %d" % i) for i in range(1, 9)]
+ZONES = [z for z, _ in LEFT_ZONES] + [z for z, _ in RIGHT_ZONES]
+
+CSS = b"""
+window {
+    background-color: #0d0d0f;
+}
+.header-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #f4f1e8;
+}
+.header-sub {
+    font-size: 12px;
+    color: #8b8b93;
+}
+.card {
+    background-color: #17171a;
+    border: 1px solid #26262b;
+    border-radius: 20px;
+}
+.status-on {
+    font-size: 14px;
+    font-weight: 600;
+    color: #f4f1e8;
+}
+.status-off {
+    font-size: 14px;
+    font-weight: 600;
+    color: #8b8b93;
+}
+.hint {
+    font-size: 11px;
+    color: #8b8b93;
+}
+.section-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #f4f1e8;
+}
+.error {
+    font-size: 12px;
+    color: #ff7b72;
+}
+.zone-name {
+    font-size: 12px;
+    color: #c9c7c0;
+}
+.zone-val {
+    font-size: 11px;
+    color: #8b8b93;
+}
+.toggle-btn {
+    background: #26262b;
+    background-image: none;
+    color: #f4f1e8;
+    border: 1px solid #3a3a42;
+    border-radius: 14px;
+    padding: 11px 16px;
+    font-size: 15px;
+    font-weight: 700;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+}
+.toggle-btn:hover { background: #303038; }
+.toggle-btn:active { background: #222227; }
+.toggle-btn.on {
+    background: #ece7d8;
+    color: #111113;
+    border-color: #ece7d8;
+}
+.toggle-btn.on:hover { background: #faf7ec; }
+.secondary-btn {
+    background: #17171a;
+    background-image: none;
+    color: #c9c7c0;
+    border: 1px solid #303038;
+    border-radius: 14px;
+    padding: 11px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+}
+.secondary-btn:hover { background: #222227; color: #f4f1e8; }
+.secondary-btn.active {
+    background: #2a2a30;
+    color: #f4f1e8;
+    border-color: #4a4a55;
+}
+.mini-btn {
+    background: #222227;
+    background-image: none;
+    color: #e6e2d8;
+    border: 1px solid #303038;
+    border-radius: 11px;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+}
+.mini-btn:hover { background: #2c2c34; }
+scale {
+    min-height: 26px;
+    padding: 0;
+}
+scale trough {
+    min-height: 8px;
+    border-radius: 4px;
+    background-color: #2a2a30;
+    border: none;
+}
+scale highlight {
+    border-radius: 4px;
+    background-color: #ece7d8;
+    border: none;
+}
+scale slider {
+    min-width: 22px;
+    min-height: 22px;
+    border-radius: 50%;
+    background: #f4f1e8;
+    border: none;
+    margin: -8px;
+    box-shadow: none;
+}
+scale slider:hover { background: #ffffff; }
+"""
+
+ZONE_LABELS = dict(LEFT_ZONES + RIGHT_ZONES)
+
+
+def mix(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
+
+
+def hexcolor(rgb):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, int(round(c * 255)))) for c in rgb)
+
+
+def render_glyph(levels):
+    """Return a GdkPixbuf of the Glyph pattern for per-zone brightness."""
+    def t(zone):
+        return max(0.0, min(1.0, levels.get(zone, 0) / float(MAX)))
+
+    def color(zone, dim, bright):
+        c = hexcolor(mix(dim, bright, t(zone)))
+        return c, ('filter="url(#glow)"' if t(zone) > 0.12 else "")
+
+    main_dim, main_bright = (0.33, 0.33, 0.37), (0.98, 0.96, 0.90)
+    red_dim, red_bright = (0.38, 0.22, 0.22), (1.0, 0.25, 0.22)
+
+    parts = []
+    for i, r in enumerate((24, 38, 52, 66)):
+        zone = "ring-%d" % (i + 1)
+        start = -0.6 + i * 0.45
+        end = start + 4.9
+        x0 = 112 + r * math.cos(start)
+        y0 = 98 + r * math.sin(start)
+        x1 = 112 + r * math.cos(end)
+        y1 = 98 + r * math.sin(end)
+        col, glow = color(zone, main_dim, main_bright)
+        parts.append(
+            '<path d="M %.2f %.2f A %d %d 0 1 1 %.2f %.2f" fill="none" '
+            'stroke="%s" stroke-width="5" stroke-linecap="round" %s/>'
+            % (x0, y0, r, r, x1, y1, col, glow))
+
+    col, glow = color("diagonal", main_dim, main_bright)
+    parts.append(
+        '<line x1="28" y1="174" x2="128" y2="132" stroke="%s" '
+        'stroke-width="9" stroke-linecap="round" %s/>' % (col, glow))
+
+    col, glow = color("camera", main_dim, main_bright)
+    parts.append('<circle cx="56" cy="44" r="7" fill="%s" %s/>' % (col, glow))
+    col, glow = color("dot", main_dim, main_bright)
+    parts.append('<circle cx="176" cy="30" r="4.5" fill="%s" %s/>' % (col, glow))
+    col, _glow = color("red", red_dim, red_bright)
+    parts.append('<circle cx="196" cy="30" r="3.5" fill="%s"/>' % col)
+
+    for i in range(8):
+        zone = "bar-%d" % (i + 1)
+        y = 18 + i * 21
+        col, glow = color(zone, main_dim, main_bright)
+        parts.append(
+            '<rect x="276" y="%d" width="14" height="16" rx="4" fill="%s" %s/>'
+            % (y, col, glow))
+
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="188" '
+        'viewBox="0 0 320 200"><defs>'
+        '<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">'
+        '<feGaussianBlur stdDeviation="4.5" result="b"/>'
+        '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>'
+        '</filter></defs>' + "".join(parts) + '</svg>')
+
+    loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
+    loader.set_size(300, 188)
+    loader.write(svg.encode("utf-8"))
+    loader.close()
+    return loader.get_pixbuf()
+
+
+class GlyphLightWindow(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Glyph Light")
+        self.set_default_size(480, 900)
+        self.set_resizable(True)
+        try:
+            self.set_icon_name("flashlight")
+        except Exception:
+            pass
+
+        self.conn = None
+        self.torch = False
+        self.manual = False
+        self.levels = dict.fromkeys(ZONES, 0)
+        self.pending = {}
+        self._flush_id = None
+        self._preview_id = None
+        self._updating = False
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        outer.set_margin_start(16)
+        outer.set_margin_end(16)
+        outer.set_margin_top(12)
+        outer.set_margin_bottom(14)
+        self.add(outer)
+
+        title = Gtk.Label(label="Glyph Light", xalign=0)
+        title.get_style_context().add_class("header-title")
+        outer.pack_start(title, False, False, 0)
+        sub = Gtk.Label(label="Nothing Phone (1) \u00b7 Per-zone control", xalign=0)
+        sub.get_style_context().add_class("header-sub")
+        outer.pack_start(sub, False, False, 0)
+
+        # Preview + state
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        card.get_style_context().add_class("card")
+        card.set_margin_top(2)
+        outer.pack_start(card, False, False, 0)
+
+        self.image = Gtk.Image()
+        try:
+            self.image.set_from_pixbuf(render_glyph(self.levels))
+        except Exception:
+            pass
+        card.pack_start(self.image, False, False, 0)
+
+        self.status = Gtk.Label(label="Automatic mode", xalign=0.5)
+        self.status.get_style_context().add_class("status-off")
+        self.status.set_margin_bottom(8)
+        card.pack_start(self.status, False, False, 0)
+
+        self.error = Gtk.Label(label="", xalign=0.5)
+        self.error.get_style_context().add_class("error")
+        self.error.set_line_wrap(True)
+        self.error.set_no_show_all(True)
+        outer.pack_start(self.error, False, False, 0)
+
+        # Torch / return to automatic
+        action_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.button = Gtk.Button(label="Turn Torch On")
+        self.button.get_style_context().add_class("toggle-btn")
+        self.button.set_hexpand(True)
+        self.button.set_can_default(True)
+        self.button.connect("clicked", self.on_torch_clicked)
+        action_row.pack_start(self.button, True, True, 0)
+
+        self.auto_button = Gtk.Button(label="Auto")
+        self.auto_button.get_style_context().add_class("secondary-btn")
+        self.auto_button.connect("clicked", self.on_auto_clicked)
+        action_row.pack_end(self.auto_button, False, False, 0)
+        outer.pack_start(action_row, False, False, 0)
+
+        # Per-zone controls
+        controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        controls.get_style_context().add_class("card")
+        controls.set_margin_top(2)
+        outer.pack_start(controls, True, True, 0)
+
+        head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        head.set_margin_start(14)
+        head.set_margin_end(14)
+        head.set_margin_top(10)
+        section = Gtk.Label(label="Individual zones", xalign=0)
+        section.get_style_context().add_class("section-title")
+        head.pack_start(section, False, False, 0)
+        self.hint = Gtk.Label(label="Drag a slider to take control", xalign=1)
+        self.hint.get_style_context().add_class("hint")
+        head.pack_end(self.hint, False, False, 0)
+        controls.pack_start(head, False, False, 0)
+
+        grid = Gtk.Grid()
+        grid.set_column_homogeneous(True)
+        grid.set_row_homogeneous(True)
+        grid.set_column_spacing(12)
+        grid.set_row_spacing(2)
+        grid.set_margin_start(14)
+        grid.set_margin_end(14)
+        grid.set_margin_top(2)
+        grid.set_margin_bottom(6)
+
+        self.scales = {}
+        self.value_labels = {}
+        for row in range(8):
+            for col, zones in ((0, LEFT_ZONES), (1, RIGHT_ZONES)):
+                zone, label = zones[row]
+                cell = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+                cell.set_valign(Gtk.Align.CENTER)
+                cell.set_hexpand(True)
+                top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+                name = Gtk.Label(label=label, xalign=0)
+                name.get_style_context().add_class("zone-name")
+                top.pack_start(name, True, True, 0)
+                val = Gtk.Label(label="0", xalign=1)
+                val.get_style_context().add_class("zone-val")
+                val.set_width_chars(4)
+                top.pack_end(val, False, False, 0)
+                cell.pack_start(top, False, False, 0)
+
+                scale = Gtk.Scale.new_with_range(
+                    Gtk.Orientation.HORIZONTAL, 0, MAX, 1)
+                scale.set_draw_value(False)
+                scale.set_value(0)
+                scale.set_hexpand(True)
+                scale.set_tooltip_text("%s brightness (0-%d)" % (label, MAX))
+                scale.connect("value-changed", self.on_scale_changed, zone)
+                cell.pack_start(scale, False, False, 0)
+
+                grid.attach(cell, col, row, 1, 1)
+                self.scales[zone] = scale
+                self.value_labels[zone] = val
+
+        controls.pack_start(grid, True, True, 0)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        footer.set_margin_start(14)
+        footer.set_margin_end(14)
+        footer.set_margin_bottom(10)
+        all_off = Gtk.Button(label="All Off")
+        all_off.get_style_context().add_class("mini-btn")
+        all_off.connect("clicked", self.on_all_clicked, 0)
+        footer.pack_start(all_off, True, True, 0)
+        all_full = Gtk.Button(label="All Full")
+        all_full.get_style_context().add_class("mini-btn")
+        all_full.connect("clicked", self.on_all_clicked, MAX)
+        footer.pack_start(all_full, True, True, 0)
+        controls.pack_start(footer, False, False, 0)
+
+        self.connect("destroy", Gtk.main_quit)
+        self.show_all()
+        self.error.hide()
+        self.maximize()
+
+        self.connect_bus()
+        GLib.idle_add(self.initial_sync)
+
+    # -- D-Bus -------------------------------------------------------------
+    def connect_bus(self):
+        try:
+            self.conn = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            self.conn.signal_subscribe(
+                BUS_NAME, "org.freedesktop.DBus.Properties",
+                "PropertiesChanged", OBJ, None,
+                Gio.DBusSignalFlags.NONE, self.on_props_changed)
+        except GLib.Error as e:
+            self.conn = None
+            self.show_error("Session bus unavailable: %s" % e.message)
+
+    def initial_sync(self):
+        self.refresh_from_daemon()
+        return False
+
+    def get_prop(self, name):
+        return self.conn.call_sync(
+            BUS_NAME, OBJ, "org.freedesktop.DBus.Properties", "Get",
+            GLib.Variant("(ss)", (IFACE, name)), None,
+            Gio.DBusCallFlags.NONE, 2000, None).unpack()[0]
+
+    def refresh_from_daemon(self):
+        if self.conn is None:
+            return False
+        try:
+            torch = bool(self.get_prop("Torch"))
+            manual = bool(self.get_prop("Manual"))
+            zones = dict(self.get_prop("Zones"))
+            self.torch = torch
+            self.manual = manual
+            self.levels = dict.fromkeys(ZONES, 0)
+            if manual:
+                for z in ZONES:
+                    self.levels[z] = int(zones.get(z, 0))
+            self.error.hide()
+            self.apply_ui()
+            return True
+        except GLib.Error:
+            self.show_error("Can't reach glyphd (is the service running?)")
+            return False
+
+    def call(self, method, variant=None):
+        if self.conn is None:
+            self.show_error("Session bus unavailable")
+            return False
+        try:
+            self.conn.call_sync(
+                BUS_NAME, OBJ, IFACE, method,
+                variant if variant is not None else None, None,
+                Gio.DBusCallFlags.NONE, 2000, None)
+            return True
+        except GLib.Error as e:
+            self.show_error("Couldn't update lights: %s" % e.message)
+            self.refresh_from_daemon()
+            return False
+
+    def on_props_changed(self, _conn, _sender, _path, _iface, _signal, params):
+        iface, changed, _invalidated = params.unpack()
+        if iface != IFACE:
+            return
+        if self.pending:
+            # A slider edit is in flight: keep the local optimistic state,
+            # and only take server values for zones we are not touching.
+            if self.manual and "Zones" in changed:
+                server = dict(changed["Zones"])
+                for z in ZONES:
+                    if z not in self.pending:
+                        self.levels[z] = int(server.get(z, 0))
+            self.apply_ui()
+            return
+        if "Torch" in changed:
+            self.torch = bool(changed["Torch"])
+        if "Manual" in changed:
+            self.manual = bool(changed["Manual"])
+        if "Zones" in changed:
+            server = dict(changed["Zones"])
+            if self.manual:
+                for z in ZONES:
+                    self.levels[z] = int(server.get(z, 0))
+            else:
+                self.levels = dict.fromkeys(ZONES, 0)
+        self.apply_ui()
+
+    # -- actions -----------------------------------------------------------
+    def cancel_pending(self):
+        self.pending = {}
+        if self._flush_id is not None:
+            GLib.source_remove(self._flush_id)
+            self._flush_id = None
+
+    def on_torch_clicked(self, _button):
+        self.cancel_pending()
+        target = not self.torch
+        if target:
+            self.manual = False
+            self.levels = dict.fromkeys(ZONES, 0)
+        if self.call("SetTorch", GLib.Variant("(b)", (target,))):
+            self.torch = target
+            self.error.hide()
+            self.apply_ui()
+
+    def on_auto_clicked(self, _button):
+        self.cancel_pending()
+        if self.call("SetManual", GLib.Variant("(b)", (False,))):
+            self.manual = False
+            self.torch = False
+            self.levels = dict.fromkeys(ZONES, 0)
+            self.error.hide()
+            self.apply_ui()
+
+    def on_all_clicked(self, _button, value):
+        self.cancel_pending()
+        if self.call("SetAll", GLib.Variant("(i)", (value,))):
+            self.manual = True
+            self.torch = False
+            self.levels = dict.fromkeys(ZONES, value)
+            self.error.hide()
+            self.apply_ui()
+
+    def on_scale_changed(self, scale, zone):
+        if self._updating:
+            return
+        value = int(round(scale.get_value()))
+        self.levels[zone] = value
+        self.value_labels[zone].set_text(str(value))
+        # Optimistically enter manual mode; glyphd confirms via PropertiesChanged.
+        self.manual = True
+        self.torch = False
+        self.error.hide()
+        self.pending[zone] = value
+        self.update_header_ui()
+        self.schedule_preview()
+        if self._flush_id is None:
+            self._flush_id = GLib.timeout_add(40, self.flush_pending)
+
+    def flush_pending(self):
+        self._flush_id = None
+        if not self.pending:
+            return False
+        self.pending = {}
+        # Send the whole map so untouched zones keep their current levels.
+        levels = {z: int(self.levels[z]) for z in ZONES}
+        self.call("SetZones", GLib.Variant("(a{si})", (levels,)))
+        return False
+
+    # -- UI ----------------------------------------------------------------
+    def apply_ui(self):
+        self.update_header_ui()
+        self.update_sliders()
+        self.schedule_preview()
+
+    def update_header_ui(self):
+        ctx = self.status.get_style_context()
+        btn_ctx = self.button.get_style_context()
+        auto_ctx = self.auto_button.get_style_context()
+
+        if self.manual:
+            lit = sum(1 for v in self.levels.values() if v > 0)
+            if lit:
+                self.status.set_text("Manual control \u00b7 %d/16 zones lit" % lit)
+            else:
+                self.status.set_text("Manual control \u00b7 all off")
+            ctx.remove_class("status-off")
+            ctx.add_class("status-on")
+            self.hint.set_text("Drag sliders \u00b7 0\u2013%d each" % MAX)
+            auto_ctx.add_class("active")
+        elif self.torch:
+            self.status.set_text("Torch on \u00b7 all zones at %d" % MAX)
+            ctx.remove_class("status-off")
+            ctx.add_class("status-on")
+            self.hint.set_text("Drag a slider to take control")
+            auto_ctx.remove_class("active")
+        else:
+            self.status.set_text("Automatic mode")
+            ctx.remove_class("status-on")
+            ctx.add_class("status-off")
+            self.hint.set_text("Drag a slider to take control")
+            auto_ctx.remove_class("active")
+
+        if self.torch:
+            self.button.set_label("Turn Torch Off")
+            btn_ctx.add_class("on")
+        else:
+            self.button.set_label("Turn Torch On")
+            btn_ctx.remove_class("on")
+
+    def update_sliders(self):
+        if self.manual:
+            shown = self.levels
+        else:
+            shown = dict.fromkeys(ZONES, 0)
+        self._updating = True
+        try:
+            for zone in ZONES:
+                if zone in self.pending:
+                    value = self.levels[zone]
+                else:
+                    value = int(shown.get(zone, 0))
+                scale = self.scales[zone]
+                if int(round(scale.get_value())) != value:
+                    scale.set_value(value)
+                label = self.value_labels[zone]
+                if label.get_text() != str(value):
+                    label.set_text(str(value))
+        finally:
+            self._updating = False
+
+    def schedule_preview(self):
+        if self._preview_id is None:
+            self._preview_id = GLib.timeout_add(30, self.render_preview)
+
+    def render_preview(self):
+        self._preview_id = None
+        if self.manual:
+            levels = self.levels
+        elif self.torch:
+            levels = dict.fromkeys(ZONES, MAX)
+        else:
+            levels = dict.fromkeys(ZONES, 0)
+        try:
+            self.image.set_from_pixbuf(render_glyph(levels))
+        except Exception:
+            pass
+        return False
+
+    def show_error(self, text):
+        self.error.set_text(text)
+        self.error.show()
+        self.status.set_text("Not connected")
+        ctx = self.status.get_style_context()
+        ctx.remove_class("status-on")
+        ctx.add_class("status-off")
+
+
+def main():
+    try:
+        Gtk.init([])
+    except Exception:
+        pass
+    GlyphLightWindow()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
