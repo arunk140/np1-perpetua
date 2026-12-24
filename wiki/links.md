@@ -6,7 +6,7 @@
 - Phone install guide: https://manual.denialwm.org/docs/install-on-a-phone/
 - Compositor source: https://github.com/denialwm/denial
 - Kernel (Linux Perpetua): https://github.com/denialwm/linux-perpetua (branch `perpetua/v7.3`). See [perpetua.md](perpetua.md)
-- **Our pull request**: https://github.com/denialwm/linux-perpetua/pull/186 (opened 2026-12-18, from https://github.com/arunk140/linux-perpetua branch `spacewar`, head 671632352). Text and notes: `upstream-pr/`
+- **Our pull request**: https://github.com/denialwm/linux-perpetua/pull/186 (opened 2026-12-18, from https://github.com/arunk140/linux-perpetua branch `spacewar`, head 671632352). Text and notes: `upstream-pr/` Head since 2026-12-24: a4cb25240e8d (review 1 addressed).
 - Droidloom: https://github.com/denialwm/droidloom
 - Phonewave (per-device install READMEs): https://github.com/denialwm/phonewave
 - Device requests: https://github.com/denialwm/linux-perpetua/discussions/categories/device-requests

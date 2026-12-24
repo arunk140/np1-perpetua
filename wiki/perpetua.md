@@ -74,3 +74,14 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   The TX macro commit is now SuperKali's Armbian fix (write them in runtime resume), which is the reviewer's
   preferred option. Branch `spacewar-pr-v2`, notes in `upstream-pr/review-1/README.md`, cause in `audio.md`.
   The reviewer's cited cc9eed7f67ec is still not on `perpetua/v7.3`.
+- **2026-12-24, published:** rebased onto `perpetua/v7.3` a3529d72955e (upstream had pulled in full mainline
+  history, 1.49M commits; tree +2289 files). Fork's `perpetua/v7.3` synced with `gh repo sync`, then
+  `spacewar-pr-v3-rebased` force-pushed (lease on 671632352) to `arunk140/linux-perpetua` `spacewar`:
+  **PR head a4cb25240e8d**, 26 commits. Reply posted:
+  https://github.com/denialwm/linux-perpetua/pull/186#issuecomment-8025602977 (text in `upstream-pr/review-1/reply.md`).
+- Rebase change: dropped `CONFIG_FONTS`/`FONT_TER16x32`/`FONT_8x16` from `devices/spacewar/kernel.config`.
+  Upstream e8292b4cbc24 removed the framebuffer console from mobile.config (`devices/README`: phones boot
+  without text), so `devices/config` rejected them. Image `vault/spacewar/boot-pr4.img` (64f9dbd0…), 7.3.10+, on boot_b.
+- New on that base: `systemd-backlight@backlight:ae94000.dsi.0` fails at boot (EINVAL): the panel is still
+  off at ~8 s without fbcon, and rm692e5 `update_status` sends DCS anyway. Not from our PR; follow-up fix planned.
+- The PR description on GitHub still describes v1 (FF_RUMBLE, the votes commit, base 3f760a095).

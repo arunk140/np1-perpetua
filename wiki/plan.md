@@ -9,7 +9,7 @@
 
 ## Later tasks
 - [x] Copy `vault/spacewar/backup/` (and `stock/`) to the 15 TB drive (`/mnt/wwn-0x5000cca0f2cfc57e-part1`) once we're done building. It's exFAT, so use a tar archive to keep permissions, and check it against SHA256SUMS. Done 2026-12-18: `NP1Backup` (vault, logs, stock.tar), all checksums verified.
-- [x] **PR #186 v2: test on the phone first, then update the PR** (tested 2026-12-24 as v3, all passing; PR update waiting for the go-ahead) (2026-12-24: v2 broke the mic after resume; root cause found (SWR AMIC clock controls), v3 uses SuperKali's Armbian fix; see `upstream-pr/review-1/README.md`) (decided 2026-12-19; we were remote).
+- [x] **PR #186 v2: test on the phone first, then update the PR** (tested 2026-12-24 as v3, rebased, pushed and replied the same day) (2026-12-24: v2 broke the mic after resume; root cause found (SWR AMIC clock controls), v3 uses SuperKali's Armbian fix; see `upstream-pr/review-1/README.md`) (decided 2026-12-19; we were remote).
   Branch `spacewar-pr-v2` (10f47a1e1) in `linux-perpetua/`, not pushed. Steps, from
   `upstream-pr/review-1/README.md`:
   1. Build and boot an image of `spacewar-pr-v2`.
@@ -22,3 +22,6 @@
   6. Then: push `spacewar-pr-v2` to the fork as `spacewar`, fill in and post the draft reply.
      See [perpetua.md](perpetua.md#review-1-2026-12-19-synthia-si-changes_requested-on-671632352).
 - [ ] Find what blocks CX collapse / AOSS sleep / DDR low power in s2idle (all 0 on every kernel so far; not audio).
+- [ ] rm692e5: don't send the brightness DCS while the panel is off (store it, apply on enable), so
+  `systemd-backlight` stops failing at boot on the fbcon-less base. Separate PR.
+- [ ] Update the PR #186 description to v3 (it still describes the v1 commits).
