@@ -62,3 +62,12 @@ Done the way Perpetua's barbet (Pixel 5a) does it, commits d716138deaa4 / 8b3494
   control for it yet).
 - Harmless at every call start: `soundwire sdw-master-2-0: clock stop deprepare wait failed:-110` (master 2 is
   the RX bus 3210000, unused by calls).
+- **Earpiece (2026-12-24, testing):** kernel commit e690acacdf6e "ASoC: codecs: tfa987x: add a playback switch"
+  on `spacewar-voice`: a DAPM switch before PWUP gives `Earpiece Playback Switch` / `Speaker Playback Switch`;
+  off powers that amp down. **Gotcha:** a virtual DAPM switch starts *disconnected* unless it is inverted
+  (`dapm_set_mixer_path_status`: `p->connect = invert`), so `SOC_DAPM_SINGLE_VIRT("Switch", 1)` left both amps
+  silent after boot; `SOC_DAPM_SINGLE("Switch", SND_SOC_NOPM, 0, 1, 1)` (as tas675x) starts on.
+  Checked: after boot both PWUP on (reg 0x00 = 0x4218); Speaker switch off → bottom amp 0x4211 (PWDN), top stays.
+  UCM: `Earpiece` device (switch bottom amp off; priority 100, so calls start there) conflicting with `Speaker`
+  (both amps, 50). Image `vault/spacewar/boot-voice3.img` (b113f078…), on boot_b. Call volume set to 4/7 for the
+  first earpiece test (no handset gain profile on the amp).
