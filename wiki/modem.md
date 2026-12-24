@@ -37,7 +37,7 @@ Partition backups of the EFS: `vault/spacewar/backup/parts/{modemst1,modemst2,fs
 ## SIM in (2026-12-24)
 User test with a SIM: **mobile data works, SMS works, calls connect but had no audio.**
 
-## Call audio (2026-12-24, in progress)
+## Call audio (2026-12-24): both directions work, loudspeaker only
 Cause: no voice path. On this APR DSP the call's speech runs modem ↔ ADSP voice services (MVM/CVS/CVP) ↔ AFE
 ports, and needs the kernel's q6voice (`CONFIG_SND_SOC_QDSP6_Q6VOICE`, not set for spacewar) plus a UCM
 `Voice Call` verb for Phonewave's `callaudio` (it logged: "waiting for a sound card with a "Voice Call" UCM verb").
@@ -53,3 +53,12 @@ Done the way Perpetua's barbet (Pixel 5a) does it, commits d716138deaa4 / 8b3494
   device yet), uplink the bottom mic (AMIC1). Volume `VoiceMMode1 Playback Volume`, mute `VoiceMMode1 Capture Switch`.
 - After boot: PCM 2 `VoiceMMode1`, `snd_q6voice` loaded, callaudio found the verb, PipeWire lists "Voice Call".
   Next: a real call.
+- First call: downlink heard (on both speakers, as designed), **uplink silent**. The voice port
+  (TX_CODEC_DMA_TX_3) runs in stereo (sm8250 BE fixup: 2 ch) but HiFi's Mic1 only feeds DEC0 → channel 0; the
+  DSP's voice TX didn't use it. Fix in VoiceCall.conf: DEC0 **and** DEC1 both take AMIC1 (as vili's file).
+  Probe during the next call (`callprobe.sh`, recorded the port through MultiMedia2): both channels −56.5 dBFS,
+  identical. **User: the other side hears them now.**
+- Still to do: earpiece-only (silence the bottom amp, 0x35 "Speaker", during handset calls; tfa987x has no
+  control for it yet).
+- Harmless at every call start: `soundwire sdw-master-2-0: clock stop deprepare wait failed:-110` (master 2 is
+  the RX bus 3210000, unused by calls).
