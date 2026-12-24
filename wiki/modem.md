@@ -71,3 +71,12 @@ Done the way Perpetua's barbet (Pixel 5a) does it, commits d716138deaa4 / 8b3494
   UCM: `Earpiece` device (switch bottom amp off; priority 100, so calls start there) conflicting with `Speaker`
   (both amps, 50). Image `vault/spacewar/boot-voice3.img` (b113f078…), on boot_b. Call volume set to 4/7 for the
   first earpiece test (no handset gain profile on the amp).
+- **Earpiece works (user, 2026-12-24); speaker button and mic too. But the earpiece is too loud** (call volume 4/7).
+  Stock sets the handset level in its container/DSP, not in a register we can copy. Measured instead: tone on the
+  earpiece amp alone, recorded by the top mic (Mic2), gain written live over I2C (`i2ctransfer -f -y 2 … 0x34`):
+  | TDMSPKG (reg 0x5f [9:6]) | 0 | 2 | 4 | 6 (stock) | 8 | 10 | 12 | 15 |
+  |---|---|---|---|---|---|---|---|---|
+  | 1 kHz at top mic, dBFS | −35.3 | −37.2 | −39.0 | −40.8 | −43.1 | −45.1 | −46.8 | −49.9 |
+  Higher is quieter, ~1 dB/step, −8.8 dB at 15. `INPLEV` (reg 0x02 bit 4, "TDM output attenuation") adds
+  −5.9 dB (6 → −46.9, 15 → −55.8). Next: pick the level by ear in a call, then a tfa987x gain control set by
+  the Earpiece UCM device (the top amp also plays music, so it can't stay lowered).
