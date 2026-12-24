@@ -80,3 +80,16 @@ Done the way Perpetua's barbet (Pixel 5a) does it, commits d716138deaa4 / 8b3494
   Higher is quieter, ~1 dB/step, −8.8 dB at 15. `INPLEV` (reg 0x02 bit 4, "TDM output attenuation") adds
   −5.9 dB (6 → −46.9, 15 → −55.8). Next: pick the level by ear in a call, then a tfa987x gain control set by
   the Earpiece UCM device (the top amp also plays music, so it can't stay lowered).
+- **User: earpiece level fine at TDMSPKG 15 (−8.8 dB). But in that call the mic stopped working.** HiFi mic still
+  works afterwards (mictest: both mics live), so it's call-specific. That call had a loudspeaker → earpiece toggle
+  (callaudio 23:05:20/22). Probe `callprobe2.sh` (mic-port level + controls every ~2 s for 40 s) armed for the next call.
+- **Prior art: https://github.com/alghiffaryfa19/debian-nothing-spacewar** (Debian on spacewar, sc7280-mainline 7.2;
+  kernel patches from https://github.com/woodyst/spacewar-pmos, GPL-2.0). Its VoiceCall.conf is a draft marked
+  untested on the phone. Its TFA patches match ours: 0011 the same inverted virtual DAPM switch ("Output Switch"),
+  0017 AMPGAIN as "Amp Gain Volume" (they found only ~4.4 dB over 90 steps), 0020 TDMSPKG as "Total Gain Volume"
+  (not inverted there, though higher is quieter). Also worth a look later: Bluetooth SCO offload over SLIMbus
+  (0008–0028), WIP IMX766 main camera (0033/0034), an LPASS VA macro "audio reprobe" service.
+- Kernel now (spacewar-voice): 1c4bc0ef84a5 "tfa987x: add an output switch" (renamed to woodyst's control name,
+  with a Link), 24ef9cef4741 "tfa987x: add a total gain control" (inverted TDMSPKG). Image
+  `vault/spacewar/boot-voice4.img` (646afa03…), **not flashed yet** (waiting for the mic probe call).
+  VoiceCall.conf updated to match (Earpiece: `Speaker Output Switch` off, `Earpiece Total Gain Volume` 0; back to 9).
