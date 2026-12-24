@@ -88,3 +88,15 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
 - **2026-12-24: np1-perpetua made public** (https://github.com/arunk140/np1-perpetua). History audited first: no
   passwords, keys, tokens, IMEIs or MACs; visible are the git email (already public via the PR), the time zone,
   the username and the fastboot serial in `my-phone.md`. The #186 description now links to the wiki.
+
+## rm692e5 backlight fix: PR #293 (2026-12-24)
+- https://github.com/denialwm/linux-perpetua/pull/293, branch `rm692e5-backlight-off` on the fork,
+  one commit 7cd3c8301380 on `perpetua/v7.3` a3529d72955e. Text and patch: `upstream-pr/rm692e5-backlight/`.
+- Fix: while `!ctx->panel.prepared`, `update_status` stores the level and sends nothing (`drm_panel_enable()`
+  → `backlight_enable()` sends it later), and `get_brightness` returns `bl->props.brightness`. Same as
+  ams643ag01/nt37706.
+- Tested with #186 (local branch `test-bl`, image `vault/spacewar/boot-bl1.img` 0ed32440…, **on boot_b now**):
+  systemd-backlight finishes at 8.37 s, no failed units; levels read back while on; 800 written while the screen
+  was off (power button) came back on the panel (`bloff.sh`). Right after wake, a write read back the old level
+  for a moment: probably the fingerprint illumination holding brightness changes, not confirmed.
+- Conflicts with #186 in the two backlight functions; whichever merges second gets rebased.

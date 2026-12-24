@@ -22,6 +22,6 @@
   6. Then: push `spacewar-pr-v2` to the fork as `spacewar`, fill in and post the draft reply.
      See [perpetua.md](perpetua.md#review-1-2026-12-19-synthia-si-changes_requested-on-671632352).
 - [ ] Find what blocks CX collapse / AOSS sleep / DDR low power in s2idle (all 0 on every kernel so far; not audio).
-- [ ] rm692e5: don't send the brightness DCS while the panel is off (store it, apply on enable), so
+- [x] rm692e5: no brightness DCS while the panel is off: PR #293 (2026-12-24).
   `systemd-backlight` stops failing at boot on the fbcon-less base. Separate PR.
 - [x] Update the PR #186 description to v3 (done 2026-12-24 from `upstream-pr/PR.md`; GitHub: mergeable).
