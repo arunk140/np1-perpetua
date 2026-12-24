@@ -6,6 +6,8 @@ This series adds the Nothing Phone (1) (`spacewar`, Qualcomm SM7325 / Snapdragon
 
 It holds no firmware, userspace or boot images.
 
+The bring-up notes, with every boot, measurement and dead end along the way, are public in the project wiki: https://github.com/arunk140/np1-perpetua/tree/main/wiki (start at [README.md](https://github.com/arunk140/np1-perpetua/blob/main/wiki/README.md); the review-1 work is in [audio.md](https://github.com/arunk140/np1-perpetua/blob/main/wiki/audio.md) and [upstream-pr/review-1](https://github.com/arunk140/np1-perpetua/tree/main/upstream-pr/review-1)).
+
 **Updated 2026-12-24 for review 1** (details in the reply comment): the `qcom-spmi-haptics` commit now only caps the FIFO drive voltage (no native `FF_RUMBLE`); the `lpass-tx-macro` commit is now SuperKali's fix that restores the SWR mic clock controls on runtime resume, instead of holding the macro and dcodec votes; rebased onto `perpetua/v7.3` a3529d72955e, which also drops the console-font lines from `devices/spacewar/kernel.config`.
 
 ## At a glance

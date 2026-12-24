@@ -85,3 +85,6 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
 - New on that base: `systemd-backlight@backlight:ae94000.dsi.0` fails at boot (EINVAL): the panel is still
   off at ~8 s without fbcon, and rm692e5 `update_status` sends DCS anyway. Not from our PR; follow-up fix planned.
 - PR description replaced with the v3 `upstream-pr/PR.md` (same day): review-1 summary at the top, new base/topic, devices/check with dt-schema at the new base (dt-validate is in the old pr-prep scratchpad venv), smoke checks on boot-pr4 (handoff, model, panel, touch, Wi-Fi, 17 video nodes, USB-C partner, charging, 16 Glyph zones, fprintd, steinerctl sensors), backlight note. GitHub reports MERGEABLE.
+- **2026-12-24: np1-perpetua made public** (https://github.com/arunk140/np1-perpetua). History audited first: no
+  passwords, keys, tokens, IMEIs or MACs; visible are the git email (already public via the PR), the time zone,
+  the username and the fastboot serial in `my-phone.md`. The #186 description now links to the wiki.
