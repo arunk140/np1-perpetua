@@ -93,3 +93,24 @@ Done the way Perpetua's barbet (Pixel 5a) does it, commits d716138deaa4 / 8b3494
   with a Link), 24ef9cef4741 "tfa987x: add a total gain control" (inverted TDMSPKG). Image
   `vault/spacewar/boot-voice4.img` (646afa03…), **not flashed yet** (waiting for the mic probe call).
   VoiceCall.conf updated to match (Earpiece: `Speaker Output Switch` off, `Earpiece Total Gain Volume` 0; back to 9).
+
+### Silent uplink after the first calls: root cause (2026-12-24)
+- Calls from 23:04 on: no uplink, even on a clean boot. Probes: the mic port (read via MultiMedia2) carries
+  sound at call start, then **exact zeros**; every ALSA control still right; nothing else opens a PCM
+  (`fuser`); AMIC0/1_CTL stay 0 (not the review-1 TX macro bug). Hardware dumps (`hwdump.sh`, cache_bypass)
+  no-call vs in-call: TX macro and WCD938x TX CSR identical; **TX SoundWire master DP1 PORT_CTRL (0x1124)**
+  `0x3000101` → `0x2000101`: EN_CHAN (bits 31:24) lost bit 0 = **ADC1**, the call's mic. ADC2 stayed.
+- Mechanism (reproduced, `racerepro.sh`: hold the voice PCM on HiFi, then switch to Voice Call):
+  1. On HiFi, `VoiceMMode1 Capture Mixer` is off, so the held voice FE has no BE (`0x101`, no channels).
+  2. The Voice Call **verb** EnableSequence turned that mixer on: DPCM starts the TX_CODEC_DMA_TX_3 BE and the
+     SoundWire stream at once, with the ADCs switched on at that moment, but HiFi's Mic1 disable had just set
+     `ADC1 Switch` 0 → stream carries ADC2 only.
+  3. The Voice Call `Mic` device then sets `ADC1 Switch` 1, which the WCD938x does **not** apply to a running
+     stream. Zeros for the rest of the call.
+  callaudio switches the profile and holds the PCM asynchronously, so whether calls worked depended on order and
+  on which profile the card was on (my repro left it on a Voice Call profile once: that call's mask stayed 0x3).
+- **Fix (UCM):** the uplink route moves from the verb to the **end of the Mic device's EnableSequence** (and first
+  in its DisableSequence), after the ADC/decimator setup. Kernel bug to report: wcd938x ADC switches are ignored
+  on a running SoundWire stream.
+- My mistake: twice ran a profile-switching test during the user's live call. Test scripts now refuse to run
+  while `/dev/snd/pcmC0D2*` is open. Tools: `tools/call-audio/`.
