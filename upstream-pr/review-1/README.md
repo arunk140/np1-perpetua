@@ -94,3 +94,18 @@ v2 is on boot_b now. Scripts in this folder: `sleeptest.sh` (root; delayed s2idl
 - USB connected stops s2idle from sleeping properly (`dwc3 … HS-PHY not in L2`), so test with the cable out.
   dmesg timestamps freeze during s2idle; use wall-clock time.
 - Conclusion: releasing the votes in system sleep breaks capture after resume. v2 as written can't go up.
+
+## Root cause and v3 (2026-12-24)
+- The cause is the SWR AMIC0/1 clock controls (TX macro 0x0d0/0x0d4). They reset to 0x0e when the core
+  loses power, and `regcache_sync()` skips them because they are volatile. Details in `wiki/audio.md`.
+- v3 replaces the votes commit with SuperKali's Armbian patch (authored as them, with their
+  Signed-off-by), plus a paragraph and a `Link:` for our SM7325 confirmation:
+  `918f89bd2 ASoC: codecs: lpass-tx-macro: restore SWR mic clocks on runtime resume`. No new flag and no
+  changes to `lpass-macro-common.h`. The haptics commit stays the FIFO cap only (`f588afa75`).
+- Branch `spacewar-pr-v2` now holds v3 (26 commits; range-diff against v1: the same 2 replaced).
+  The v2 votes version is kept as `spacewar-pr-v2-votes`.
+- checkpatch: 0 errors. 3 "unknown commit id" warnings for SuperKali's mainline `Fixes:`/references,
+  expected because perpetua's history is squashed.
+- Image `vault/spacewar/boot-pr3.img` (aed126e3…), on boot_b. Phone tests below.
+- **Flashing lesson:** block device names change between boots (boot_b was sdd35, then sde35). Always
+  resolve `/dev/disk/by-partlabel/boot_b` and check `lsblk -no PARTLABEL` before dd. The guard caught it once.

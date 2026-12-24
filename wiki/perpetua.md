@@ -70,3 +70,7 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   `spacewar-pr-v2` (head 10f47a1e1). The TX macro now uses an SC7280-only `LPASS_MACRO_FLAG_KEEP_CORE_VOTES`
   and releases the votes in system sleep. The haptics commit is now only the FIFO cap. Notes, patches, phone
   test plan and a draft reply are in `upstream-pr/review-1/`; `upstream-pr/PR.md` is updated.
+- **2026-12-24, v3:** the cause is the SWR AMIC0/1 clock controls (volatile, reset to 0x0e, never restored).
+  The TX macro commit is now SuperKali's Armbian fix (write them in runtime resume), which is the reviewer's
+  preferred option. Branch `spacewar-pr-v2`, notes in `upstream-pr/review-1/README.md`, cause in `audio.md`.
+  The reviewer's cited cc9eed7f67ec is still not on `perpetua/v7.3`.

@@ -95,3 +95,21 @@ with the screen on. Use a wall charger.
 Releasing the TX macro's `LPASS_HW_MACRO`/`DCODEC` votes in s2idle lets the ADSP sleep (59 s of 62 s),
 but capture after resume is all zeros, the same as the original runtime-suspend bug. So the state
 the codec core loses has to be restored (or the votes kept). Details: `upstream-pr/review-1/README.md`.
+
+### Root cause found (2026-12-24): the SWR AMIC clock controls
+- After the LPASS codec core loses power, `CDC_TX_TOP_CSR_SWR_AMIC0_CTL` (0x0d0) and `AMIC1_CTL` (0x0d4)
+  in the TX macro come back at their hardware reset value **0x0e** (CLK_SEL field, bits 3:1 = 7). They are
+  marked volatile, so `regcache_sync()` never restores them, and only component probe writes them (to 0).
+  With 0x0e the SoundWire mic path's clock is off and every capture sample is 0.
+- Found by diffing hardware registers (regmap debugfs with `cache_bypass`, only while a stream holds the
+  clocks) between a working boot and the broken state. The only other TX macro differences were
+  wrong-default registers that don't matter. WCD938x: only HPH registers differed.
+- Proof: writing 0x00 to both through `/dev/mem` during a broken recording brought real audio back within 0.5 s.
+- **Any** s2idle reproduces it, even with the USB cable in (the votes still drop, and the ADSP sleeps briefly).
+- `FREQ_MCLK` (0x090) always reads 0 in hardware, even when it works: that one is a red herring.
+- The same bug and fix were already in Armbian for QCS6490 (SC7280 family), by SuperKali, 2026-12-11:
+  https://github.com/armbian/build/blob/main/patch/kernel/archive/qcs6490-7.3/0707-ASoC-codecs-lpass-tx-macro-restore-SWR-mic-clocks-on.patch
+  It writes both controls in `tx_macro_runtime_resume()` after the cache sync, so no clock votes are needed.
+  That makes the sc7280-mainline PR #50 vote-holding patch unnecessary.
+- Tools: `upstream-pr/review-1/regdump.sh` and `devmem.py` (refuses to touch MMIO unless the TX macro is
+  runtime-active: unclocked reads lock the phone up).
