@@ -20,7 +20,7 @@ See `CROSS_BUILDING.md`. It needs an aarch64 GCC, Rust, an **ARM64 glibc sysroot
 ## Supported devices (checked 2026-12-17)
 15 in total. Nothing Phone (2) (`pong`) scores 4/9 with no installer. Nothing Phone (1) is not listed.
 
-## Updates available (checked 2026-12-24, not installed)
+## Updates available (checked 2026-12-24; installed the same day, see below)
 Phone: Denial 0.7.3, DroidLoom 0.1.0-66. Checked with a throwaway sync db (`pacman -Sy --dbpath /tmp/cudb`
 with `local` linked to the real one; `pacman-contrib`/`checkupdates` isn't installed). 68 updates in all.
 - **Denial 0.7.3 → 0.7.10** (+ engine, apps r178 → r276). New since 0.7.3: five wrong fingers → PIN only;
@@ -38,3 +38,26 @@ with `local` linked to the real one; `pacman-contrib`/`checkupdates` isn't insta
   for other stacks (SM8550 Goodix, JIIOV, UFF), plus a one-line change to `qseecom-gatekeeper@.service`.
   Test fingerprint unlock and the PIN after updating.
 - Rollback: every current version is in `/var/cache/pacman/pkg` (`pacman -U` them). `IgnorePkg = linux-aarch64`.
+
+## Upgrade done (2026-12-24)
+- `pacman -Syuw` first (download only; checked new packages: same pacman hooks, no install scripts), then
+  `pacman -Su` **detached** (`nohup`, log `/var/tmp/upgrade.log`) because openssh's hook restarts sshd.
+  Exit 0, 85 operations; no `.pacnew`. Package list before: `~/pkgs-before-2026-12-24.txt` on the phone.
+- Now: Denial 0.7.10 (Flutter ABI 3.50.3.denial1), DroidLoom 0.1.0-71 (+ new `droidloom-gui`), phonewave-system
+  r78, fingerprint r59, steinerd r28, alsa-ucm r37.
+- New packages pulled in: `bluez-denial`, `networkmanager-denial`, `ffmpeg-denial` (replace the Arch ones),
+  `usb-sleep-inhibit` (logind sleep inhibitor while a USB data host is connected), `phonewave-boot`,
+  `phonewave-encryption`, `phonewave-keymint`, Denial apps (clock, files, gallery, packages), a new repo
+  `[denial-featured]` (synced afterwards).
+- **phonewave-boot**: flashes a kernel/init_boot from Denial's signed list only when asked (`check`, `flash`,
+  `restore`; `phonewave-boot-accept.service` keeps one after a minute of Denial). No timer. Says: "spacewar,
+  slot _b, kernel 7.3.10+ … not in the list this phone holds", so it can't replace our kernel by itself.
+  **Don't run `phonewave-boot flash` here.**
+- **phonewave-encryption**: moves Wi-Fi passwords (`/etc/NetworkManager/system-connections`,
+  `/var/lib/NetworkManager`), Bluetooth pairings, `/var/lib/fprint` and the journal into folders whose key the
+  lock PIN releases; NetworkManager, bluetooth and fprintd then wait for the PIN after boot. Status: **"not set up"**.
+  On spacewar the PIN goes through our qseecom gatekeeper (`pin-switch`), so whether the key release works is
+  untested. Find out what sets it up (maybe a PIN change) before letting it; SSH over USB is not affected.
+- After reboot: no failed units; Wi-Fi, sensors, rumble, mic (tone −52.0 dBFS), fprintd device, DroidLoom
+  "Android is ready". User checks pending: fingerprint unlock, PIN unlock, Android app audio.
+- Rollback: `pacman -U` the old versions from `/var/cache/pacman/pkg` (list in `~/pkgs-before-2026-12-24.txt`).
