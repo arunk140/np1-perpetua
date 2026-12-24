@@ -59,5 +59,5 @@ with `local` linked to the real one; `pacman-contrib`/`checkupdates` isn't insta
   On spacewar the PIN goes through our qseecom gatekeeper (`pin-switch`), so whether the key release works is
   untested. Find out what sets it up (maybe a PIN change) before letting it; SSH over USB is not affected.
 - After reboot: no failed units; Wi-Fi, sensors, rumble, mic (tone −52.0 dBFS), fprintd device, DroidLoom
-  "Android is ready". User checks pending: fingerprint unlock, PIN unlock, Android app audio.
+  "Android is ready". User checked on the phone: fingerprint unlock, PIN unlock and Android app audio all work.
 - Rollback: `pacman -U` the old versions from `/var/cache/pacman/pkg` (list in `~/pkgs-before-2026-12-24.txt`).
