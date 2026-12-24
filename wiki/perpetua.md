@@ -100,3 +100,15 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   was off (power button) came back on the panel (`bloff.sh`). Right after wake, a write read back the old level
   for a moment: probably the fingerprint illumination holding brightness changes, not confirmed.
 - Conflicts with #186 in the two backlight functions; whichever merges second gets rebased.
+
+## v4 topic (2026-12-24): call audio, rebased onto 3fda974c9675
+- Branch `spacewar-pr-v4` = v3 topic + 022e91 kodiak voice services, spacewar voice link, tfa987x output
+  switch, tfa987x total gain; rebased onto `perpetua/v7.3` 3fda974c9675 (10 new commits: ICE voltage
+  scaling, UFS scaling ICE, GDSC wakeup domains out of CX, sm8450/8550/8750 dts). No conflicts.
+- `devices/config` and `devices/check` exit 0 (same skips as v3), build without warnings, checkpatch: one
+  106-column line in kodiak.dtsi (the `qcom,protection-domain` pair, same as the q6apm/q6asm nodes above it).
+- Image `vault/spacewar/boot-v4.img` (48732cb3…), on boot_b; boot_b before it saved on the phone as
+  `/var/tmp/boot_b-before-v4.img` (= boot-voice4). Booted: ICE v3.2.0 probes (no OPP table, so no
+  scaling), UFS root fine, no failed units except systemd-backlight (fixed by #293, not in this topic).
+- s2idle 40 s: suspends and resumes. CX/AOSS/DDR still 0, so the GDSC change is not the CX blocker. ADSP
+  did not sleep this time (count unchanged; it slept 59/62 s before the SIM went in): to look at.
