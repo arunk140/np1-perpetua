@@ -112,3 +112,11 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   scaling), UFS root fine, no failed units except systemd-backlight (fixed by #293, not in this topic).
 - s2idle 40 s: suspends and resumes. CX/AOSS/DDR still 0, so the GDSC change is not the CX blocker. ADSP
   did not sleep this time (count unchanged; it slept 59/62 s before the SIM went in): to look at.
+- Commit trailers fixed to the series' style (no Signed-off-by, `Assisted-by: Claude:claude-opus-5-5`, woodyst
+  Link on the gain commit); same tree as the booted image. **Pushed to the fork as `spacewar` = 9b5a7c6a1068**
+  (force over a4cb25240e8d). PR #186: 30 commits, mergeable; description from `upstream-pr/PR.md` (v3 kept as
+  `PR-v3.md`), comment `upstream-pr/v4-comment.md` posted. User test call on this kernel: works.
+- Shared-change check: tfa987x.c W=1 clean for aston, instantnoodle, ivan, lemonade, pong; their amps all have
+  a sound-name-prefix (ivan has one amp). q6voice only in spacewar's config.
+- Speaker loudness after the call work (user: "feels lower"): amp registers = stock defaults, both amps on, sink
+  and Android media at max; bottom-mic tone −48.8 dBFS vs −52.0 after the morning upgrade. No measurable drop.

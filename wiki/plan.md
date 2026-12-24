@@ -21,7 +21,7 @@
      the numbers) or we do the preferred fix (restore the lost codec state in runtime resume).
   6. Then: push `spacewar-pr-v2` to the fork as `spacewar`, fill in and post the draft reply.
      See [perpetua.md](perpetua.md#review-1-2026-12-19-synthia-si-changes_requested-on-671632352).
-- [x] Call audio: q6voice + Voice Call UCM, earpiece/speaker, mic (2026-12-24, see modem.md). Upstream PR still to do.
+- [x] Call audio: q6voice + Voice Call UCM, earpiece/speaker, mic (2026-12-24, see modem.md). In PR #186 since v4 (2026-12-24).
 - [ ] Glyph Light app (built on the phone 2026-12-24): pull into `device/spacewar/glyph/` and fix the slider overlap.
 - [ ] Find what blocks CX collapse / AOSS sleep / DDR low power in s2idle (all 0 on every kernel so far; not audio).
 - [x] rm692e5: no brightness DCS while the panel is off: PR #293 (2026-12-24).

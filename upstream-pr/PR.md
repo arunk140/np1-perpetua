@@ -8,17 +8,19 @@ It holds no firmware, userspace or boot images.
 
 The bring-up notes, with every boot, measurement and dead end along the way, are public in the project wiki: https://github.com/arunk140/np1-perpetua/tree/main/wiki (start at [README.md](https://github.com/arunk140/np1-perpetua/blob/main/wiki/README.md); the review-1 work is in [audio.md](https://github.com/arunk140/np1-perpetua/blob/main/wiki/audio.md) and [upstream-pr/review-1](https://github.com/arunk140/np1-perpetua/tree/main/upstream-pr/review-1)).
 
-**Updated 2026-12-24 for review 1** (details in the reply comment): the `qcom-spmi-haptics` commit now only caps the FIFO drive voltage (no native `FF_RUMBLE`); the `lpass-tx-macro` commit is now SuperKali's fix that restores the SWR mic clock controls on runtime resume, instead of holding the macro and dcodec votes; rebased onto `perpetua/v7.3` a3529d72955e, which also drops the console-font lines from `devices/spacewar/kernel.config`.
+**Updated 2026-12-24 (v4): voice calls.** With a SIM in, the modem registers and data, SMS and calls work. Four commits add call audio: the ADSP's voice services in `kodiak.dtsi`, the call's front end in the sound card, and two TFA987x controls (an output switch, so a handset call can play on the earpiece amplifier alone, and the amplifier's total gain, to make that call quieter). Calls work on the earpiece and on speaker, in both directions, switching between them during the call. The topic is rebased onto `perpetua/v7.3` 3fda974c9675.
+
+**Earlier on 2026-12-24, for review 1** (details in the reply comment): the `qcom-spmi-haptics` commit now only caps the FIFO drive voltage (no native `FF_RUMBLE`); the `lpass-tx-macro` commit is now SuperKali's fix that restores the SWR mic clock controls on runtime resume, instead of holding the macro and dcodec votes; rebased onto `perpetua/v7.3` a3529d72955e, which also drops the console-font lines from `devices/spacewar/kernel.config`.
 
 ## At a glance
 
 | | |
 | --- | --- |
-| **Works, tested on the phone** | display, GPU, touch, storage, USB gadget and USB-C, Wi-Fi (client and hotspot), speakers, microphones, charging, battery, sensors, suspend to RAM, front and ultra-wide cameras, fingerprint, vibration, Glyph lights |
-| **Works only in part** | modem (boots, IMEIs valid; no SIM to test anything else), GPS (engine starts and gets orbit data; no fix indoors yet) |
+| **Works, tested on the phone** | display, GPU, touch, storage, USB gadget and USB-C, Wi-Fi (client and hotspot), speakers, microphones, charging, battery, sensors, suspend to RAM, front and ultra-wide cameras, fingerprint, vibration, Glyph lights, modem (mobile data, SMS), voice calls (earpiece and speaker) |
+| **Works only in part** | GPS (engine starts and gets orbit data; no fix indoors yet) |
 | **Not tested** | Bluetooth, thermal, USB host mode, DisplayPort, USB-PD fast charging, power use while asleep |
 | **Does not work** | video encoder (`qcom_iris`) |
-| **Not implemented** | main camera (IMX766, C-PHY), earpiece routing for calls, headset detection, USB-C and DisplayPort audio, RTC set, `reboot bootloader` |
+| **Not implemented** | main camera (IMX766, C-PHY), headset detection, USB-C and DisplayPort audio, RTC set, `reboot bootloader` |
 
 ## Device and boot chain
 
@@ -53,26 +55,27 @@ On the phone, every boot of this kernel shows the empty `/sys/firmware/devicetre
 
 ## Build and checks
 
-Base `a3529d72955eec82e497a3000c3a529bf252907b`, topic `a4cb25240e8db0699e79fac48c2dd9d8e6971ba5`, clang 22.1.8.
+Base `3fda974c96752f137863b736976f03c7a582da6b`, topic `9b5a7c6a1068228201ceef0ac125ad35a5510271`, clang 22.1.8.
 
 ```text
 $ ARCH=arm64 LLVM=1 devices/config spacewar "$OUT"
 (no output, exit 0)
 $ make ARCH=arm64 LLVM=1 O="$OUT" Image modules dtbs
 (exit 0, no warnings)
-$ devices/check spacewar "$OUT" a3529d72955eec82e497a3000c3a529bf252907b
+$ devices/check spacewar "$OUT" 3fda974c96752f137863b736976f03c7a582da6b
 (every line ok, dt-schema included; skips only the identity comparison with cheetah, ivan, oriole, p3mini, pissarro and tb373fu, whose dtbs this build does not make; exit 0)
 ```
 
-- `scripts/checkpatch.pl --no-signoff` on each commit: no errors. Five warnings remain:
+- `scripts/checkpatch.pl --no-signoff` on each commit: no errors. Eight warnings remain:
   - two `msleep() < 20 ms` in the FT3680 driver: the boot-ROM entry timing was found on the phone with `msleep`, and I didn't want to change it untested
   - the 123-column `bootargs` line, as on `pong`
+  - three 106-column `qcom,protection-domain` lines in `kodiak.dtsi`, the same line the file's four existing APR services carry
   - "does MAINTAINERS need updating?" for `panel-visionox-rm692e5-fp.h` and the `goodix,g3s` binding: the other `-fp.h` headers and fingerprint bindings have no MAINTAINERS entries either
 - dt-schema: the only finding is the `chosen: 'fdt-handoff'` entry in `devices/spacewar/dt-schema.known`, the same one ai2202, hawao and lemonade list.
 
 ## Features in detail
 
-The device tree, drivers and configuration were tested on the phone on the same patches over `perpetua/v7.3` at `03e189ba5` (7.3.7). The rebase onto `a3529d72955e` (7.3.10) applied without conflicts. I then booted this exact topic on the phone, as a boot image built from it (SHA-256 `64f9dbd0…`), and checked:
+The device tree, drivers and configuration were tested on the phone on the same patches over `perpetua/v7.3` at `03e189ba5` (7.3.7). The rebases onto `a3529d72955e` (7.3.10) and then `3fda974c9675` applied without conflicts. I then booted this exact topic (v4) on the phone, as a boot image built from it (SHA-256 `48732cb3…`), and checked:
 - the empty `linux,fdt-handoff`, and model "Nothing Phone (1)"
 - no failed systemd units, except `systemd-backlight` at boot on this base (see below)
 - the panel connected and on, and touch
@@ -84,6 +87,8 @@ The device tree, drivers and configuration were tested on the phone on the same 
 - the ADSP sensors
 - a vibration through `hapticd`, rumbles (equal, strong-only, weak-only, and 10 in a row), and the Glyph zones
 - the microphones after idle and after s2idle, with the macro and dcodec votes released while idle
+- UFS with the inline crypto engine after the new ICE scaling commits (this tree has no ICE OPP table, so nothing scales), and a 40 s s2idle
+- a voice call: heard both ways on the earpiece, then on speaker, then on the earpiece again
 
 On this base, `systemd-backlight@backlight:ae94000.dsi.0` fails at boot with `EINVAL`. With no framebuffer console (e8292b4cbc24), the panel is still off when it restores the brightness about 8 s into boot, and rm692e5 sends the brightness DCS anyway. This is not from this series: rm692e5's backlight path is mainline's. The brightness works once Denial has the screen on. A fix will follow separately.
 
@@ -98,6 +103,7 @@ On this base, `systemd-backlight@backlight:ae94000.dsi.0` fails at boot with `EI
 | USB | Gadget (NCM/ECM and ACM). USB-C with UCSI and altmode after the FSA4480 retry |
 | Wi-Fi | WCN6750 (ath11k), client and access point |
 | Speakers | Both TFA9873 amplifiers. No speaker protection, so userspace caps the volume at −6 dB, as on `pong` |
+| Voice calls | The call's audio runs between the modem and the ADSP's voice services (q6voice: MVM, CVS, CVP) and never reaches the CPU. The board links the `VoiceMMode1` front end, and userspace holds it open during a call. The upper amplifier is the earpiece: the new TFA987x output switch turns the lower one off for a handset call, and the total gain control makes the earpiece 8.8 dB quieter (TDMSPKG 6 → 15, measured with the phone's microphone). The speaker button switches back to both. Tested on real calls: heard both ways, from the start and across the switches |
 | Microphones | Bottom, top and second top on the WCD9385. Needs the `lpass-tx-macro` SWR mic clock fix, without which capture returns only zeros once the LPASS codec core has lost power (after runtime suspend or s2idle). Tested after idle and after a 62 s s2idle |
 | Charging and battery | The phone charges on this kernel (ADSP charger and fuel gauge through PMIC GLINK): 1.2–1.4 A into the battery at about 83 % from a wall charger |
 | Sensors | ADSP sensors (accelerometer, gyroscope, compass, light, proximity) through `hexagonrpcd` in userspace; auto-rotate works |
@@ -106,12 +112,12 @@ On this base, `systemd-backlight@backlight:ae94000.dsi.0` fails at boot with `EI
 | Fingerprint | Goodix optical sensor under the panel, through `tee-fp` and qcomtee: enroll and unlock in Denial Mobile. Needs the qcomtee below-4 GiB option and the panel's `/dev/fp_illumination` |
 | Vibration | PM7325B haptics with the stock LRA's values (5880 µs period, 1.27 V RMS, so a 1.8 V peak). Felt at three strengths through `hapticd`; Android apps in DroidLoom find it too. Rumbles go through ff-core's `FF_PERIODIC` emulation |
 | Glyph lights | AW21018 on I2C1, powered through GPIO 18. All 16 zones light by name, in the order the bindings give |
+| Modem | Boots from the stock modem partition; with a SIM it registers, and mobile data, SMS and calls work |
 
 ### Works only in part
 
 | Feature | What works | What's missing |
 | --- | --- | --- |
-| Modem | Boots from the stock modem partition; both IMEIs valid; networks seen | No SIM was available: registration, calls, SMS and data not tested |
 | GPS | The modem's GNSS engine starts, takes the time and has orbit data for 26 satellites | Tested indoors only: no satellite tracked, no fix yet |
 
 ### Not tested
@@ -125,7 +131,7 @@ Bluetooth, thermal, USB host mode, DisplayPort, USB-PD fast charging, and power 
 ### Not implemented
 
 - Main camera (IMX766 on C-PHY): no driver.
-- Earpiece-only routing for calls, headset detection, USB-C and DisplayPort audio.
+- Headset detection, USB-C and DisplayPort audio.
 - Setting the RTC (userspace keeps an offset).
 - `reboot bootloader` boots Android instead of fastboot (no reboot-mode mapping).
 - ramoops keeps no panic record.
@@ -145,6 +151,7 @@ Bindings and drivers first, then the board, then the configuration, as CONTRIBUT
 - `dt-bindings: leds: document the Awinic AW21018` and `leds: add Awinic AW21018 driver`. The driver was **written by notrealOS** (authored as them), after Nothing's downstream `leds_aw210xx.c`, and is GPL-2.0-only.
 - The board: fdt-handoff, USB default role, DSP firmware from the stock modem partition (as `pong`), touchscreen, speakers, microphones, cameras, fingerprint, haptics and Glyph lights.
 - `arm64: configs: sm7325: add the SM7325 fragment` and the `devices: spacewar:` commits.
+- Calls (v4): `arm64: dts: qcom: kodiak: add the ADSP's voice services`, `arm64: dts: qcom: sm7325-nothing-spacewar: add the voice call link` (also builds q6voice), `ASoC: codecs: tfa987x: add an output switch` and `ASoC: codecs: tfa987x: add a total gain control`. woodyst's postmarketOS series for the phone ([spacewar-pmos](https://github.com/woodyst/spacewar-pmos)) has the same switch and a TDMSPKG control (not inverted there); the TFA987x commits link to it.
 
 ## Shared changes
 
@@ -154,6 +161,8 @@ These touch code other devices build:
 - `qcomtee`: only with the new option on.
 - The sm8250 machine driver: a new compatible.
 - `visionox-rm692e5`: only the Nothing Phone (1) uses this panel.
+- `kodiak.dtsi`: the MVM, CVS and CVP services under the ADSP's APR. They bind only with `CONFIG_SND_SOC_QDSP6_Q6VOICE`, which only spacewar's configuration enables. The other kodiak boards in the tree (fp5, the QCM6490 IDP, RB3 Gen 2, Radxa Dragon Q6A, taoyao) get the nodes but build no driver for them.
+- `tfa987x`: two new controls per amplifier, `Output Switch` (on by default, so the DAPM path is the same as before until userspace switches it off) and `Total Gain Volume` (reads the reset value; nothing writes it unless userspace does). aston, instantnoodle, lemonade and pong have two amplifiers, each with a `sound-name-prefix`, so the names stay unique; ivan has one. For v4, `tfa987x.c` compiles with `W=1` and no warnings in each of those five devices' configurations (run through `devices/config`); none of them is tested on hardware.
 - `qcom-spmi-haptics`: the FIFO voltage cap also applies on aston, infiniti, pudding, rtwo and vili; a buffer above twice their `qcom,vmax-microvolt` now plays at the cap.
 
 Before review 1, at base `3f760a095`, I checked all 21 other devices on the build machine, not on hardware. Since then both changed shared commits have only got smaller (the haptics commit lost `FF_RUMBLE`; the TX macro commit is now a 6-line write in runtime resume), and they were compiled with `W=1` only in the spacewar configuration. For each device I:
