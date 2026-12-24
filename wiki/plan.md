@@ -24,4 +24,4 @@
 - [ ] Find what blocks CX collapse / AOSS sleep / DDR low power in s2idle (all 0 on every kernel so far; not audio).
 - [ ] rm692e5: don't send the brightness DCS while the panel is off (store it, apply on enable), so
   `systemd-backlight` stops failing at boot on the fbcon-less base. Separate PR.
-- [ ] Update the PR #186 description to v3 (it still describes the v1 commits).
+- [x] Update the PR #186 description to v3 (done 2026-12-24 from `upstream-pr/PR.md`; GitHub: mergeable).

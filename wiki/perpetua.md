@@ -84,4 +84,4 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   without text), so `devices/config` rejected them. Image `vault/spacewar/boot-pr4.img` (64f9dbd0…), 7.3.10+, on boot_b.
 - New on that base: `systemd-backlight@backlight:ae94000.dsi.0` fails at boot (EINVAL): the panel is still
   off at ~8 s without fbcon, and rm692e5 `update_status` sends DCS anyway. Not from our PR; follow-up fix planned.
-- The PR description on GitHub still describes v1 (FF_RUMBLE, the votes commit, base 3f760a095).
+- PR description replaced with the v3 `upstream-pr/PR.md` (same day): review-1 summary at the top, new base/topic, devices/check with dt-schema at the new base (dt-validate is in the old pr-prep scratchpad venv), smoke checks on boot-pr4 (handoff, model, panel, touch, Wi-Fi, 17 video nodes, USB-C partner, charging, 16 Glyph zones, fprintd, steinerctl sensors), backlight note. GitHub reports MERGEABLE.

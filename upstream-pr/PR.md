@@ -6,6 +6,8 @@ This series adds the Nothing Phone (1) (`spacewar`, Qualcomm SM7325 / Snapdragon
 
 It holds no firmware, userspace or boot images.
 
+**Updated 2026-12-24 for review 1** (details in the reply comment): the `qcom-spmi-haptics` commit now only caps the FIFO drive voltage (no native `FF_RUMBLE`); the `lpass-tx-macro` commit is now SuperKali's fix that restores the SWR mic clock controls on runtime resume, instead of holding the macro and dcodec votes; rebased onto `perpetua/v7.3` a3529d72955e, which also drops the console-font lines from `devices/spacewar/kernel.config`.
+
 ## At a glance
 
 | | |
@@ -49,15 +51,15 @@ On the phone, every boot of this kernel shows the empty `/sys/firmware/devicetre
 
 ## Build and checks
 
-Base `3f760a0959937f11f4a8e52587633eee51fa2f71`, topic `6716323521faaa1022b1cff43640b21474b3ffcf`, clang 22.1.8.
+Base `a3529d72955eec82e497a3000c3a529bf252907b`, topic `a4cb25240e8db0699e79fac48c2dd9d8e6971ba5`, clang 22.1.8.
 
 ```text
 $ ARCH=arm64 LLVM=1 devices/config spacewar "$OUT"
 (no output, exit 0)
 $ make ARCH=arm64 LLVM=1 O="$OUT" Image modules dtbs
 (exit 0, no warnings)
-$ devices/check spacewar "$OUT" 3f760a0959937f11f4a8e52587633eee51fa2f71
-(every line ok; skips only the identity comparison with ivan, oriole, p3mini, pissarro and tb373fu, whose dtbs a qcom build does not make; exit 0)
+$ devices/check spacewar "$OUT" a3529d72955eec82e497a3000c3a529bf252907b
+(every line ok, dt-schema included; skips only the identity comparison with cheetah, ivan, oriole, p3mini, pissarro and tb373fu, whose dtbs this build does not make; exit 0)
 ```
 
 - `scripts/checkpatch.pl --no-signoff` on each commit: no errors. Five warnings remain:
@@ -68,9 +70,9 @@ $ devices/check spacewar "$OUT" 3f760a0959937f11f4a8e52587633eee51fa2f71
 
 ## Features in detail
 
-The device tree, drivers and configuration were tested on the phone on the same patches over `perpetua/v7.3` at `03e189ba5` (7.3.7). The rebase onto `3f760a095` applied without conflicts. I then booted this exact topic on the phone once, as a boot image built from it (SHA-256 `3e402c56…`), and checked:
+The device tree, drivers and configuration were tested on the phone on the same patches over `perpetua/v7.3` at `03e189ba5` (7.3.7). The rebase onto `a3529d72955e` (7.3.10) applied without conflicts. I then booted this exact topic on the phone, as a boot image built from it (SHA-256 `64f9dbd0…`), and checked:
 - the empty `linux,fdt-handoff`, and model "Nothing Phone (1)"
-- no failed systemd units
+- no failed systemd units, except `systemd-backlight` at boot on this base (see below)
 - the panel connected and on, and touch
 - Wi-Fi associated and online
 - the sound card, with recording from the bottom microphone (real samples, not zeros)
@@ -78,7 +80,10 @@ The device tree, drivers and configuration were tested on the phone on the same 
 - fingerprint (`fprintd`, `/dev/tee_fp`, `/dev/fp_illumination`)
 - USB-C port and partner, and charging
 - the ADSP sensors
-- a vibration through `hapticd`, and the Glyph zones
+- a vibration through `hapticd`, rumbles (equal, strong-only, weak-only, and 10 in a row), and the Glyph zones
+- the microphones after idle and after s2idle, with the macro and dcodec votes released while idle
+
+On this base, `systemd-backlight@backlight:ae94000.dsi.0` fails at boot with `EINVAL`. With no framebuffer console (e8292b4cbc24), the panel is still off when it restores the brightness about 8 s into boot, and rm692e5 sends the brightness DCS anyway. This is not from this series: rm692e5's backlight path is mainline's. The brightness works once Denial has the screen on. A fix will follow separately.
 
 ### Works, tested on the phone
 
@@ -149,7 +154,7 @@ These touch code other devices build:
 - `visionox-rm692e5`: only the Nothing Phone (1) uses this panel.
 - `qcom-spmi-haptics`: the FIFO voltage cap also applies on aston, infiniti, pudding, rtwo and vili; a buffer above twice their `qcom,vmax-microvolt` now plays at the cap.
 
-I checked all 21 other devices on the build machine, not on hardware. For each one I:
+Before review 1, at base `3f760a095`, I checked all 21 other devices on the build machine, not on hardware. Since then both changed shared commits have only got smaller (the haptics commit lost `FF_RUMBLE`; the TX macro commit is now a 6-line write in runtime resume), and they were compiled with `W=1` only in the spacewar configuration. For each device I:
 1. ran `devices/config`
 2. built its dtb
 3. compiled the changed C files its configuration enables, with `W=1`
