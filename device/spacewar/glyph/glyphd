@@ -25,7 +25,7 @@ ZONES = ["diagonal", "ring-1", "ring-2", "ring-3", "ring-4", "camera",
          "bar-1", "bar-2", "bar-3", "bar-4", "bar-5", "bar-6", "bar-7",
          "bar-8", "dot", "red"]
 RINGS = ["ring-1", "ring-2", "ring-3", "ring-4"]
-BAR = ["bar-%d" % i for i in range(1, 9)]  # bar-1 is the top
+BAR = ["bar-%d" % i for i in range(1, 9)]  # bar-1 (D1_1) is the bottom
 DPMS = "/sys/class/drm/card0-DSI-1/dpms"
 
 # Brightness out of 4095 (the first tests used 600, too dim). The per-zone
@@ -115,7 +115,7 @@ class Glyph:
             return dict.fromkeys(ZONES, TORCH), False
         if self.charging:
             lit = max(1, min(8, int(self.percent / 12.5 + 0.999)))
-            for z in BAR[8 - lit:]:
+            for z in BAR[:lit]:
                 out[z] = DIM
         if self.unseen and not self.screen_on:
             animating = True

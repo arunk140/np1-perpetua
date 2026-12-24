@@ -133,7 +133,9 @@ window {
 .mini-btn:hover { background: #2c2c34; }
 scale {
     min-height: 26px;
-    padding: 0;
+    /* The knob's radius on each side, so that at 0 and at full it stays inside
+       its column, in line with the zone's name and value. */
+    padding: 0 11px;
 }
 scale trough {
     min-height: 8px;
@@ -152,7 +154,9 @@ scale slider {
     border-radius: 50%;
     background: #f4f1e8;
     border: none;
-    margin: -8px;
+    /* Vertical only: a negative side margin makes GTK reserve less than the
+       knob's width, and at either end it spills into the next column. */
+    margin: -7px 0;
     box-shadow: none;
 }
 scale slider:hover { background: #ffffff; }
@@ -169,8 +173,30 @@ def hexcolor(rgb):
     return "#%02x%02x%02x" % tuple(max(0, min(255, int(round(c * 255)))) for c in rgb)
 
 
+# The back of the Nothing Phone (1), traced from the Glyph Developer Kit's
+# diagram (A1 camera, B1 diagonal, C1-C4 ring, D1_1..D1_8 = bar-1..bar-8 from the bottom,
+# E1 dot), in units of a 230 x 495 body.
+RING_CX, RING_CY, RING_R = 115, 240, 100
+# Ring segments as SVG angles (0 = 3 o'clock, clockwise): the short one on the
+# right, then the large ring open on the right, cut in three.
+RING_ARCS = {
+    "ring-1": (5, 28),      # right
+    "ring-2": (40, 130),    # bottom
+    "ring-3": (138, 224),   # left
+    "ring-4": (232, 321),   # top
+}
+PREVIEW_W = 150
+
+
+def arc_path(a0, a1, r=RING_R, cx=RING_CX, cy=RING_CY):
+    x0, y0 = cx + r * math.cos(math.radians(a0)), cy + r * math.sin(math.radians(a0))
+    x1, y1 = cx + r * math.cos(math.radians(a1)), cy + r * math.sin(math.radians(a1))
+    large = 1 if (a1 - a0) % 360 > 180 else 0
+    return "M %.1f %.1f A %d %d 0 %d 1 %.1f %.1f" % (x0, y0, r, r, large, x1, y1)
+
+
 def render_glyph(levels):
-    """Return a GdkPixbuf of the Glyph pattern for per-zone brightness."""
+    """Return a GdkPixbuf of the phone's back, each zone lit at its level."""
     def t(zone):
         return max(0.0, min(1.0, levels.get(zone, 0) / float(MAX)))
 
@@ -178,54 +204,65 @@ def render_glyph(levels):
         c = hexcolor(mix(dim, bright, t(zone)))
         return c, ('filter="url(#glow)"' if t(zone) > 0.12 else "")
 
-    main_dim, main_bright = (0.33, 0.33, 0.37), (0.98, 0.96, 0.90)
-    red_dim, red_bright = (0.38, 0.22, 0.22), (1.0, 0.25, 0.22)
+    main_dim, main_bright = (0.27, 0.27, 0.30), (0.98, 0.96, 0.90)
+    red_dim, red_bright = (0.34, 0.18, 0.18), (1.0, 0.25, 0.22)
 
-    parts = []
-    for i, r in enumerate((24, 38, 52, 66)):
-        zone = "ring-%d" % (i + 1)
-        start = -0.6 + i * 0.45
-        end = start + 4.9
-        x0 = 112 + r * math.cos(start)
-        y0 = 98 + r * math.sin(start)
-        x1 = 112 + r * math.cos(end)
-        y1 = 98 + r * math.sin(end)
-        col, glow = color(zone, main_dim, main_bright)
-        parts.append(
-            '<path d="M %.2f %.2f A %d %d 0 1 1 %.2f %.2f" fill="none" '
-            'stroke="%s" stroke-width="5" stroke-linecap="round" %s/>'
-            % (x0, y0, r, r, x1, y1, col, glow))
+    parts = [
+        # Body, camera island and the two lenses (not lights).
+        '<rect x="2" y="2" width="226" height="491" rx="32" fill="#121215" '
+        'stroke="#2c2c32" stroke-width="2"/>',
+        '<rect x="16" y="14" width="54" height="100" rx="27" fill="#18181c"/>',
+        '<circle cx="43" cy="40" r="15" fill="#0b0b0d" stroke="#34343a" stroke-width="2"/>',
+        '<circle cx="43" cy="88" r="15" fill="#0b0b0d" stroke="#34343a" stroke-width="2"/>',
+        # The charging coil inside the ring.
+        '<circle cx="%d" cy="%d" r="%d" fill="none" stroke="#1b1b20" stroke-width="1.5"/>'
+        % (RING_CX, RING_CY, RING_R - 14),
+    ]
 
+    # A1: around the camera island, up the left, over the top, down the right.
+    col, glow = color("camera", main_dim, main_bright)
+    parts.append(
+        '<path d="M 11 96 L 11 41 A 32 32 0 0 1 75 41 L 75 70" fill="none" '
+        'stroke="%s" stroke-width="5" stroke-linecap="round" %s/>' % (col, glow))
+
+    # B1: the diagonal, top right; the red recording LED beside its lower end.
     col, glow = color("diagonal", main_dim, main_bright)
     parts.append(
-        '<line x1="28" y1="174" x2="128" y2="132" stroke="%s" '
-        'stroke-width="9" stroke-linecap="round" %s/>' % (col, glow))
-
-    col, glow = color("camera", main_dim, main_bright)
-    parts.append('<circle cx="56" cy="44" r="7" fill="%s" %s/>' % (col, glow))
-    col, glow = color("dot", main_dim, main_bright)
-    parts.append('<circle cx="176" cy="30" r="4.5" fill="%s" %s/>' % (col, glow))
+        '<line x1="205" y1="25" x2="168" y2="83" stroke="%s" stroke-width="6" '
+        'stroke-linecap="round" %s/>' % (col, glow))
     col, _glow = color("red", red_dim, red_bright)
-    parts.append('<circle cx="196" cy="30" r="3.5" fill="%s"/>' % col)
+    parts.append('<circle cx="207" cy="84" r="4" fill="%s"/>' % col)
 
-    for i in range(8):
-        zone = "bar-%d" % (i + 1)
-        y = 18 + i * 21
+    # C1-C4: the ring.
+    for zone, (a0, a1) in RING_ARCS.items():
         col, glow = color(zone, main_dim, main_bright)
         parts.append(
-            '<rect x="276" y="%d" width="14" height="16" rx="4" fill="%s" %s/>'
-            % (y, col, glow))
+            '<path d="%s" fill="none" stroke="%s" stroke-width="6" '
+            'stroke-linecap="round" %s/>' % (arc_path(a0, a1), col, glow))
 
+    # D1: the line below the ring. bar-1 is D1_1, at the bottom; bar-8 the top.
+    for i in range(8):
+        zone = "bar-%d" % (i + 1)
+        col, glow = color(zone, main_dim, main_bright)
+        parts.append(
+            '<rect x="115" y="%.1f" width="6" height="5.6" rx="2" fill="%s" %s/>'
+            % (398 + (7 - i) * 6.6, col, glow))
+
+    # E1: the dot under the line.
+    col, glow = color("dot", main_dim, main_bright)
+    parts.append('<circle cx="118" cy="467" r="4.5" fill="%s" %s/>' % (col, glow))
+
+    h = round(PREVIEW_W * 495 / 230)
     svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="188" '
-        'viewBox="0 0 320 200"><defs>'
-        '<filter id="glow" x="-50%" y="-50%" width="200%" height="200%">'
-        '<feGaussianBlur stdDeviation="4.5" result="b"/>'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" '
+        'viewBox="0 0 230 495"><defs>'
+        '<filter id="glow" x="-50%%" y="-50%%" width="200%%" height="200%%">'
+        '<feGaussianBlur stdDeviation="4" result="b"/>'
         '<feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>'
-        '</filter></defs>' + "".join(parts) + '</svg>')
+        '</filter></defs>' % (PREVIEW_W, h) + "".join(parts) + '</svg>')
 
     loader = GdkPixbuf.PixbufLoader.new_with_type("svg")
-    loader.set_size(300, 188)
+    loader.set_size(PREVIEW_W, h)
     loader.write(svg.encode("utf-8"))
     loader.close()
     return loader.get_pixbuf()
@@ -260,15 +297,12 @@ class GlyphLightWindow(Gtk.Window):
         outer.set_margin_start(16)
         outer.set_margin_end(16)
         outer.set_margin_top(12)
-        outer.set_margin_bottom(14)
-        self.add(outer)
+        outer.set_margin_bottom(24)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.add(outer)
+        self.add(scroller)
 
-        title = Gtk.Label(label="Glyph Light", xalign=0)
-        title.get_style_context().add_class("header-title")
-        outer.pack_start(title, False, False, 0)
-        sub = Gtk.Label(label="Nothing Phone (1) \u00b7 Per-zone control", xalign=0)
-        sub.get_style_context().add_class("header-sub")
-        outer.pack_start(sub, False, False, 0)
 
         # Preview + state
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -330,7 +364,7 @@ class GlyphLightWindow(Gtk.Window):
         grid = Gtk.Grid()
         grid.set_column_homogeneous(True)
         grid.set_row_homogeneous(True)
-        grid.set_column_spacing(12)
+        grid.set_column_spacing(28)
         grid.set_row_spacing(2)
         grid.set_margin_start(14)
         grid.set_margin_end(14)

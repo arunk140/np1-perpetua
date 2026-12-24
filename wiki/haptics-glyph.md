@@ -39,7 +39,7 @@
 | 0 | diagonal | | 9 | bar-4 |
 | 1–4 | ring-1 … ring-4 | | 10 | bar-7 |
 | 6 | camera | | 11 | bar-5 |
-| 7 | bar-1 (top) | | 12 | bar-8 (bottom) |
+| 7 | bar-1 (bottom, D1_1) | | 12 | bar-8 (top, D1_8) |
 | 8 | bar-6 | | 13 | bar-3 |
 | 14 | bar-2 | | 15 | dot |
 | 16 | red (recording dot) | | 5, 17 | not used |
@@ -80,7 +80,7 @@ What it does (levels out of 4095; the user asked for brighter than the 600 of th
   every second). Skipped: replacements (`replaces_id` ≠ 0), `transient`, urgency low,
   `suppress-sound`. It sees `Notify` through a D-Bus monitor connection and reads only the hints.
 - **Charging** (UPower DisplayDevice state charging / full / pending): the bar fills from the
-  bottom (bar-8) at 1200, one segment per 12.5 % rounded up.
+  bottom (bar-1; fixed 2026-12-24, it filled from the top before) at 1200, one segment per 12.5 % rounded up.
 - **Incoming call** (dmail `Voice1.Calls`, state `incoming`/`waiting`): rings chase at 3000, 0.25 s each.
 - **Torch**: every zone at 4095; `org.spacewar.Glyph1.SetTorch`/`ToggleTorch` on the session bus.
 - Off: `systemctl --user disable --now glyphd`.
@@ -98,3 +98,19 @@ Fix (13:40): tapping "Glyph Light" did nothing. Denial started `glyphctl` (journ
 argument and the old script only knew `glyphctl torch`. It now toggles with no argument, finds the
 session bus without `DBUS_SESSION_BUS_ADDRESS`, and logs failures (`journalctl -t glyphctl`). The
 launcher's Exec has no argument. Tested with `env -i … glyphctl`: on, then off.
+
+## Glyph Light app, UI fixes (2026-12-24)
+
+The user built a per-zone Glyph Light app on the phone (glyphd gained `SetManual`/`SetZone`/`SetZones`/`SetAll`
+and the `Manual`/`Zones` properties). Pulled as-is (commit fa9a2f7, screenshots `img/glyph-light-before-*.png`), then:
+- slider knobs no longer spill into the other column: the slider's `margin: -8px` became vertical only,
+  the scale gets `padding: 0 11px` (the knob's radius) and the columns 28 px apart
+- the duplicate in-app title is gone (the window title bar already says Glyph Light)
+- the page scrolls, with more room above the home indicator
+- the preview is now the back of the phone, traced from the zone diagram in Nothing's
+  [Glyph Developer Kit](https://github.com/Nothing-Developer-Programme/Glyph-Developer-Kit):
+  A1 camera, B1 diagonal (+ red LED), C1–C4 ring, D1_1–D1_8 line, E1 dot
+- **bar-1 is D1_1, the bottom of the line** (user, 2026-12-24); glyphd's charging fill started from bar-8
+  (the top) and now fills from bar-1
+
+Result: `img/glyph-light-after.png`.
