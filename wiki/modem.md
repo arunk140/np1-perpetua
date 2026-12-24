@@ -37,7 +37,7 @@ Partition backups of the EFS: `vault/spacewar/backup/parts/{modemst1,modemst2,fs
 ## SIM in (2026-12-24)
 User test with a SIM: **mobile data works, SMS works, calls connect but had no audio.**
 
-## Call audio (2026-12-24): both directions work, loudspeaker only
+## Call audio (2026-12-24): **working** (earpiece, speakerphone, mic, toggle)
 Cause: no voice path. On this APR DSP the call's speech runs modem ↔ ADSP voice services (MVM/CVS/CVP) ↔ AFE
 ports, and needs the kernel's q6voice (`CONFIG_SND_SOC_QDSP6_Q6VOICE`, not set for spacewar) plus a UCM
 `Voice Call` verb for Phonewave's `callaudio` (it logged: "waiting for a sound card with a "Voice Call" UCM verb").
@@ -114,3 +114,11 @@ Done the way Perpetua's barbet (Pixel 5a) does it, commits d716138deaa4 / 8b3494
   on a running SoundWire stream.
 - My mistake: twice ran a profile-switching test during the user's live call. Test scripts now refuse to run
   while `/dev/snd/pcmC0D2*` is open. Tools: `tools/call-audio/`.
+- Fix verified without a call (`callsim.sh`: from HiFi, switch profile and hold like callaudio, 5 × 100 ms):
+  3/3 runs DP1 `0x3000101`, mic port live; the hold now succeeds on callaudio's 2nd try (~720 ms).
+- **User test call: heard from the start on the earpiece, and still after earpiece → speaker → earpiece.**
+- State now: kernel `spacewar-voice` (local): 022e91dddee5 kodiak voice services, 6effd17b9a03 spacewar voice
+  link, 1c4bc0ef84a5 tfa987x output switch, 24ef9cef4741 tfa987x total gain; image `boot-voice4.img` on boot_b.
+  UCM `VoiceCall.conf` in `device/spacewar/rootfs/`, installed on the phone by hand.
+- To do: upstream PR (kernel commits + Phonewave UCM/device files); report the wcd938x "ADC switch ignored on a
+  running stream" behaviour; earpiece gain chosen by ear at TDMSPKG 15.
