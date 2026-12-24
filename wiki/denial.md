@@ -61,3 +61,10 @@ with `local` linked to the real one; `pacman-contrib`/`checkupdates` isn't insta
 - After reboot: no failed units; Wi-Fi, sensors, rumble, mic (tone −52.0 dBFS), fprintd device, DroidLoom
   "Android is ready". User checked on the phone: fingerprint unlock, PIN unlock and Android app audio all work.
 - Rollback: `pacman -U` the old versions from `/var/cache/pacman/pkg` (list in `~/pkgs-before-2026-12-24.txt`).
+
+## DroidLoom 0.1.0-72 (2026-12-25)
+- Checked with a temporary dbpath: only droidloom-gui/-image/-runtime -71 → -72 (Denial still 0.7.10, apps r276).
+  -72: "Android never deletes apps or their data over a damaged app list", plus a build fix.
+- `pacman -Syu` run detached (log `/var/tmp/upgrade-dl72.log`, list `~/pkgs-before-2026-12-25.txt`); the hook
+  stops DroidLoom, then `droidloomctl start` as arun: "Android is ready", no failed units, 8 user apps listed.
+- The UCM files under `/usr/share/alsa/ucm2/.../Nothing-Phone-1/` are owned by no package: updates leave them.
