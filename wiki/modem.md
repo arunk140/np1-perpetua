@@ -33,3 +33,23 @@ Partition backups of the EFS: `vault/spacewar/backup/parts/{modemst1,modemst2,fs
   Most likely just indoors. Stock dtbo has no GNSS/LNA node: the modem runs the antenna path.
 - GeoClue is installed but inactive until a client asks; dmail feeds it through its NMEA socket.
 - Next: run `dmailctl location` with the phone by a window or outside (Wi-Fi SSH).
+
+## SIM in (2026-12-24)
+User test with a SIM: **mobile data works, SMS works, calls connect but had no audio.**
+
+## Call audio (2026-12-24, in progress)
+Cause: no voice path. On this APR DSP the call's speech runs modem ↔ ADSP voice services (MVM/CVS/CVP) ↔ AFE
+ports, and needs the kernel's q6voice (`CONFIG_SND_SOC_QDSP6_Q6VOICE`, not set for spacewar) plus a UCM
+`Voice Call` verb for Phonewave's `callaudio` (it logged: "waiting for a sound card with a "Voice Call" UCM verb").
+Done the way Perpetua's barbet (Pixel 5a) does it, commits d716138deaa4 / 8b3494e013b2:
+- Kernel branch `spacewar-voice` (on `test-bl`), local only:
+  022e91dddee5 "arm64: dts: qcom: kodiak: add the ADSP's voice services" (MVM/CVS/CVP + `q6voicedai`; only
+  fp5 also uses kodiak's APR, and it doesn't build q6voice), 6effd17b9a03 "sm7325-nothing-spacewar: add the
+  voice call link" (`VoiceMMode1` after MultiMedia2 = PCM 2, `Q6VOICE=m`). No driver change: q6voice already
+  has `PRI_MI2S_RX Voice Mixer` and `VoiceMMode1 Capture Mixer TX_CODEC_DMA_TX_3`.
+- Image `vault/spacewar/boot-voice1.img` (sha256 71379f44…), on boot_b. Fallback: boot-bl1.img.
+- UCM: `Qualcomm/sm7325/Nothing-Phone-1/VoiceCall.conf` + a `Voice Call` use case in the conf.d file (in
+  `device/spacewar/rootfs/`). Downlink on **both** amps for now (tfa987x has no per-amp mute, so no earpiece-only
+  device yet), uplink the bottom mic (AMIC1). Volume `VoiceMMode1 Playback Volume`, mute `VoiceMMode1 Capture Switch`.
+- After boot: PCM 2 `VoiceMMode1`, `snd_q6voice` loaded, callaudio found the verb, PipeWire lists "Voice Call".
+  Next: a real call.
