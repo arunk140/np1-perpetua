@@ -90,3 +90,8 @@ with the screen on. Use a wall charger.
   speaker only, not Bluetooth, USB or calls. Not checked: a restart of the phone (`pw-config` shows the file is read).
 - Undo: delete the file and restart.
 
+
+## Mic and system sleep (2026-12-24, PR #186 v2)
+Releasing the TX macro's `LPASS_HW_MACRO`/`DCODEC` votes in s2idle lets the ADSP sleep (59 s of 62 s),
+but capture after resume is all zeros, the same as the original runtime-suspend bug. So the state
+the codec core loses has to be restored (or the votes kept). Details: `upstream-pr/review-1/README.md`.

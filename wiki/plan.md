@@ -9,7 +9,7 @@
 
 ## Later tasks
 - [x] Copy `vault/spacewar/backup/` (and `stock/`) to the 15 TB drive (`/mnt/wwn-0x5000cca0f2cfc57e-part1`) once we're done building. It's exFAT, so use a tar archive to keep permissions, and check it against SHA256SUMS. Done 2026-12-18: `NP1Backup` (vault, logs, stock.tar), all checksums verified.
-- [ ] **PR #186 v2: test on the phone first, then update the PR** (decided 2026-12-19; we were remote).
+- [ ] **PR #186 v2: test on the phone first, then update the PR** (2026-12-24 tests: v2 breaks the mic after s2idle resume; see `upstream-pr/review-1/README.md`) (decided 2026-12-19; we were remote).
   Branch `spacewar-pr-v2` (10f47a1e1) in `linux-perpetua/`, not pushed. Steps, from
   `upstream-pr/review-1/README.md`:
   1. Build and boot an image of `spacewar-pr-v2`.

@@ -71,3 +71,26 @@ a sine of `strong/3 + weak/6` (checked in `drivers/input/ff-core.c`).
 Push the branch to https://github.com/arunk140/linux-perpetua as `spacewar` (the PR's head) with
 `git push --force-with-lease <fork> spacewar-pr-v2:spacewar`, then post
 the reply.
+
+## Phone tests, 2026-12-24
+
+Images: v1 `boot-pr1.img` (3e402c56…), v2 `boot-pr2.img` (798d7efb…), both in `vault/spacewar/`.
+v2 is on boot_b now. Scripts in this folder: `sleeptest.sh` (root; delayed s2idle + qcom_stats),
+`mictest.sh` and `tonetest.sh` (as the desktop user), `rumble.py` (FF_RUMBLE strong/weak/equal).
+
+| Test | v1 | v2 |
+|---|---|---|
+| Rumble, equal / strong-only / weak-only | plays | plays via ff-core (FF_RUMBLE still advertised), felt by the user |
+| Mic after idle (quiet room) | ~94% nonzero, −67…−70 dBFS | ~93% nonzero, −70 dBFS |
+| 1 kHz tone on speaker, mic level | −51.6 dBFS | −51.5 dBFS |
+| s2idle 62 s, cable out: `adsp` count | 0 → 0 | 0 → 1651, ≈59 s of 62 s asleep |
+| `cxsd` / `aosd` / `ddr` / `adsp_island` | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| Mic after resume | (not tested on v1) | **all zeros**, tone too: the bug is back |
+
+- The clock trace shows v2 drops `LPASS_HW_DCODEC`/`LPASS_HW_MACRO` at suspend and takes them back on
+  resume. At runtime only the TX macro's vote holds them (`clk_enable_count` 1; RX/VA are runtime-suspended).
+- CX collapse, AOSS sleep and DDR low power never happen on either version, so something outside audio
+  also blocks them. Releasing the votes does let the ADSP sleep.
+- USB connected stops s2idle from sleeping properly (`dwc3 … HS-PHY not in L2`), so test with the cable out.
+  dmesg timestamps freeze during s2idle; use wall-clock time.
+- Conclusion: releasing the votes in system sleep breaks capture after resume. v2 as written can't go up.
