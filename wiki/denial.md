@@ -68,3 +68,12 @@ with `local` linked to the real one; `pacman-contrib`/`checkupdates` isn't insta
 - `pacman -Syu` run detached (log `/var/tmp/upgrade-dl72.log`, list `~/pkgs-before-2026-12-25.txt`); the hook
   stops DroidLoom, then `droidloomctl start` as arun: "Android is ready", no failed units, 8 user apps listed.
 - The UCM files under `/usr/share/alsa/ucm2/.../Nothing-Phone-1/` are owned by no package: updates leave them.
+
+## Updates 2026-12-26: DroidLoom 0.1.0-73, systemd 263
+- 11 packages: droidloom-gui/-image/-runtime -73 (OSK auto-open, multi-window reporting, frame lanes vs parked
+  scenes, ARM64 readlink #64), systemd 263 (+libs, resolvconf, sysvcompat), wpa_supplicant 2.12.2, iproute2 7.4,
+  libarchive 3.8.12, fmt 12.2.1. Denial still 0.7.10. DroidLoom release 74 is tagged but not in the repo yet.
+- Detached `pacman -Syu` (log `/var/tmp/upgrade-1226.log`, list `~/pkgs-before-2026-12-26.txt`), EXIT=0, reboot.
+- After reboot (kernel 7.4.0+): `systemctl is-system-running` = running, no failed units, Wi-Fi + internet,
+  glyphd/callaudio/PipeWire/WirePlumber active, dmail active, "Android is ready", speaker → mic tone −48.6 dBFS.
+- The two tpm2-tss `.pacnew` files in /etc are older, not from this upgrade.
