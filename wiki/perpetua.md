@@ -136,4 +136,11 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   berlna tree with one of our models would match both. They asked berlna's owner for the model (#270).
   Can't help from here: `/sys/firmware/fdt` is our own built-in tree after the handoff.
 - Build: `spacewar-v7.4-test` = fc1abf9d8fab; config/build clean (7 warnings, all lavender dts);
-  devices/check: only the berlna identity FAIL. Image `vault/spacewar/boot-v74a.img` (346be651…), not flashed.
+  devices/check: only the berlna identity FAIL. Image `vault/spacewar/boot-v74a.img` (346be651…), **on boot_b** (boot-v4 before it, saved on the phone as
+  `/var/tmp/boot_b-before-v74a.img`).
+- **v7.4 on the phone (2026-12-26):** 7.4.0+ boots, no failed units (systemd-backlight fixed by #293), Wi-Fi
+  connected (ath11k falls back from the missing `Nothing_Spacewar` variant), panel, 16 Glyph zones, DroidLoom
+  "Android is ready", both ICEs probe. Mics with the new AMIC_EN/CLK_SEL 6 code: bottom −48.1, top −41.8 dBFS
+  (v4: −48.8/−41.9), and after a 47 s s2idle −43.9/−42.0: **work**. The ADSP now sleeps in s2idle (~43 of 47 s);
+  CX/AOSS/DDR still 0. "Kernel image misaligned at boot" is printed on v4 too (not new).
+- Calls and data not tested on 7.4: no SIM in the phone (dmail: both slots empty, as expected).
