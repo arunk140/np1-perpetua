@@ -120,3 +120,20 @@ Device tree, rm692e5 decoder, fingerprint illumination and the FIFO drive cap ar
   a sound-name-prefix (ivan has one amp). q6voice only in spacewar's config.
 - Speaker loudness after the call work (user: "feels lower"): amp registers = stock defaults, both amps on, sink
   and Android media at max; bottom-mic tone −48.8 dBFS vs −52.0 after the morning upgrade. No measurable drop.
+
+## Merged into perpetua/v7.4 (2026-12-25)
+- synthia-si closed #186 and #293: both are in `perpetua/v7.4` (7.4.0, new default branch), authors kept
+  (29 commits by us, notrealOS's AW21018 driver, SuperKali's tx-macro fix). They have no phone: we must
+  build v7.4, test it, and send fixes as PRs against `perpetua/v7.4`. Images are released only for devices
+  tested on a release; v7.3 stays available until then.
+- Changes to our files during the merge: Wi-Fi `qcom,calibration-variant = "Nothing_Spacewar"` (mainline v7.4;
+  our board-2.bin has no such variant, only `Qualcomm_rb3gen2mm`, so ath11k must fall back); sm7325.config
+  gains RPMHPD, AOSS_QMP, QMP_COMBO built in (berlna); **lpass-tx-macro 8914203fdae1 (CJNG20u, berlna):
+  codec 2.0 sets SWR_CTRL AMIC_EN and AMIC0/1 CLK_SEL = 6 on each SWR_MIC decimator.** We measured CLK_SEL
+  0 = works, 7 = zeros; 6 is untested on spacewar. Test the mics first.
+- Open (maintainers): `devices/check` FAIL "identity differs from berlna": spacewar's fdt-handoff matches
+  `qcom,yupik` + model "Yupik QRD"/"Yupik SoC", berlna `qcom,yupik` + `androidboot.hab.product=berlna`. A
+  berlna tree with one of our models would match both. They asked berlna's owner for the model (#270).
+  Can't help from here: `/sys/firmware/fdt` is our own built-in tree after the handoff.
+- Build: `spacewar-v7.4-test` = fc1abf9d8fab; config/build clean (7 warnings, all lavender dts);
+  devices/check: only the berlna identity FAIL. Image `vault/spacewar/boot-v74a.img` (346be651…), not flashed.
